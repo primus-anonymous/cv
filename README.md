@@ -8,6 +8,7 @@
 
 Реализована аналитика (**Firebase Analytics**) для отслеживания взаимодействия потенциального работодателя с разделами резюме — какие проекты, контакты и ссылки вызывают наибольший интерес.
 
+- **Версия:** `2.2.0` (`versionCode 14`)
 - **Google Play:** https://play.google.com/store/apps/details?id=com.neocaptainnemo.cv
 - **Шаблон структуры базы данных:** [data.json](https://github.com/primus-anonymous/cv/blob/master/data.json)
 
@@ -67,6 +68,14 @@
 ./gradlew lintDebug
 ```
 
+## История изменений
+
+### 2.2.0
+- Обновлён стек сборки и зависимостей: Gradle 9.4, AGP 9.2, Kotlin 2.4, KSP, Hilt 2.61, Compose BOM, Coil 3, Firebase BoM, Version Catalog (`libs.versions.toml`).
+- Переход на однократную загрузку данных из Firebase (`get().await()`), добавлены состояния ошибок с кнопкой повтора и центрированный `CircularProgressIndicator`.
+- Типобезопасная навигация Compose, edge-to-edge, обновлённый Material 3 UI и безопасная обработка `Intent`.
+- Расширено покрытие unit- и Compose UI тестами (72 теста), настроен Android CI в GitHub Actions и Dependabot.
+
 ---
 
 # CV
@@ -75,6 +84,7 @@ Interactive Android CV app for a mobile software developer powered by **Firebase
 
 **Firebase Analytics** is integrated to track recruiter and employer interactions across tabs, projects, and contact actions to understand which sections get the most attention.
 
+- **Version:** `2.2.0` (`versionCode 14`)
 - **Google Play:** https://play.google.com/store/apps/details?id=com.neocaptainnemo.cv
 - **Firebase database template:** [data.json](https://github.com/primus-anonymous/cv/blob/master/data.json)
 
@@ -133,3 +143,11 @@ Interactive Android CV app for a mobile software developer powered by **Firebase
 ./gradlew ktlintFormat
 ./gradlew lintDebug
 ```
+
+## Changelog
+
+### 2.2.0
+- Modernized build & dependencies: Gradle 9.4, AGP 9.2, Kotlin 2.4, KSP, Hilt 2.61, Compose BOM, Coil 3, Firebase BoM, and Version Catalog (`libs.versions.toml`).
+- Switched to one-shot Firebase fetching (`get().await()`), added localized error states with Retry, and centered `CircularProgressIndicator` loading states.
+- Added type-safe Navigation Compose, edge-to-edge layout, Material 3 UI polish, and safe `Intent` handling.
+- Expanded unit and Compose UI test coverage (72 tests) and configured GitHub Actions Android CI & Dependabot.
