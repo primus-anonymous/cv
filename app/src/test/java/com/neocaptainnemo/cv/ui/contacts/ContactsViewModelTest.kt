@@ -263,4 +263,32 @@ class ContactsViewModelTest :
                 analyticsService.log(AnalyticsEvent.TELEGRAM_CLICKED)
             }
         }
+
+        should("omit all blank contact fields and return empty sections") {
+            val blankContacts = Contacts(
+                name = null,
+                profession = null,
+                userPic = null,
+                phone = " ",
+                telegram = "",
+                email = "\t",
+                github = "",
+                cvUrl = "   "
+            )
+            coEvery { cvRepository.contacts() } returns blankContacts
+
+            val viewModel = ContactsViewModel(cvRepository, analyticsService)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ContactsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ContactsUiState(
+                    isLoading = false,
+                    header = ContactsHeader(image = "", name = "", profession = ""),
+                    sections = emptyList(),
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
     })

@@ -80,7 +80,7 @@ fun ProjectsContent(
                     IconButton(onClick = { menuExpanded = true }) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_filters),
-                            contentDescription = stringResource(id = R.string.action_all)
+                            contentDescription = stringResource(id = R.string.action_filters)
                         )
                     }
 

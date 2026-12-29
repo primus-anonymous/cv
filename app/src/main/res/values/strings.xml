@@ -30,4 +30,6 @@
     <string name="tap_to_open_telegram">Contact in Telegram</string>
     <string name="error_loading_data">Failed to load data. Please try again.</string>
     <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+    <string name="action_filters">Filters</string>
 </resources>

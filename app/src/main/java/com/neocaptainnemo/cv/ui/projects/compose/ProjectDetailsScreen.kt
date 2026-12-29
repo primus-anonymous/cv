@@ -243,7 +243,7 @@ fun ProjectDetailsContent(
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_back),
-                        contentDescription = null
+                        contentDescription = stringResource(id = R.string.action_back)
                     )
                 }
             },

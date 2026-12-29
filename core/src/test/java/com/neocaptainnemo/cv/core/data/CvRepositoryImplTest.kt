@@ -143,4 +143,57 @@ class CvRepositoryImplTest :
                 repository.commons()
             }
         }
+
+        should("return default Contacts when contacts node is null") {
+            stubFetch(CvResponse().apply { contacts = null })
+
+            repository.contacts() shouldBe Contacts()
+        }
+
+        should("return empty list when common node is null") {
+            stubFetch(CvResponse().apply { common = null })
+
+            repository.commons() shouldBe emptyList()
+        }
+
+        should("preserve null fields in project when keys are null") {
+            val response = CvResponse().apply {
+                projects = arrayListOf(
+                    Project(name = null, description = null, duties = null)
+                )
+                resources = hashMapOf("ru" to mapOf("any" to "value"))
+            }
+            stubFetch(response)
+
+            val project = repository.projects().first()
+
+            project.name shouldBe null
+            project.description shouldBe null
+            project.duties shouldBe null
+        }
+
+        should("fall back to English strings for contacts when Russian keys are missing") {
+            val response = CvResponse().apply {
+                contacts = Contacts(
+                    name = "name_key",
+                    profession = "prof_key",
+                    cvUrl = "cv_key"
+                )
+                resources = hashMapOf(
+                    "ru" to mapOf("name_key" to "Василий"),
+                    "en" to mapOf(
+                        "name_key" to "Vasilii",
+                        "prof_key" to "Developer",
+                        "cv_key" to "https://example.com/cv_en.pdf"
+                    )
+                )
+            }
+            stubFetch(response)
+
+            val contacts = repository.contacts()
+
+            contacts.name shouldBe "Василий"
+            contacts.profession shouldBe "Developer"
+            contacts.cvUrl shouldBe "https://example.com/cv_en.pdf"
+        }
     })

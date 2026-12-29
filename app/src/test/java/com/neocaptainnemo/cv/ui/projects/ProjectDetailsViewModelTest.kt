@@ -206,4 +206,40 @@ class ProjectDetailsViewModelTest :
                 analyticsService.log(AnalyticsEvent.PROJECT_SHARED_CLICKED)
             }
         }
+
+        should("query empty id when SavedStateHandle has no projectId") {
+            coEvery { cvRepository.project("") } returns null
+
+            val viewModel = ProjectDetailsViewModel(
+                savedStateHandle = SavedStateHandle(),
+                cvRepository = cvRepository,
+                analyticsService = analyticsService
+            )
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+        should("hide blank description, duties, and stack sections") {
+            val state = ProjectDetailsUiState(
+                description = "  ",
+                duties = "",
+                stack = "\n"
+            )
+            state.hasDescription shouldBe false
+            state.hasDuties shouldBe false
+            state.hasStack shouldBe false
+        }
+
+        should("format share text without extra space when projectName is blank") {
+            val state = ProjectDetailsUiState(
+                projectName = "",
+                storeUrl = "https://store.example.com"
+            )
+            state.formatShareText("Project", "Code") shouldBe "Project https://store.example.com"
+        }
     })

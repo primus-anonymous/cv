@@ -8,6 +8,7 @@ import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -112,6 +113,38 @@ class CommonViewModelTest :
                     isEmpty = false,
                     isError = false
                 )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+        should("cancel previous in-flight load when retry is called") {
+            val firstCall = CompletableDeferred<List<CommonSection>>()
+            val secondSections = listOf(CommonSection(title = "Latest", description = "Fresh"))
+            var calls = 0
+            coEvery { cvRepository.commons() } coAnswers {
+                calls++
+                if (calls == 1) firstCall.await() else secondSections
+            }
+
+            val viewModel = CommonViewModel(cvRepository)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = secondSections,
+                    isEmpty = false,
+                    isError = false
+                )
+
+                firstCall.complete(listOf(CommonSection(title = "Stale")))
+                testDispatcher.scheduler.runCurrent()
+                expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
             }
         }

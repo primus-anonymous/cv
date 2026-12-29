@@ -12,6 +12,7 @@ import io.mockk.clearAllMocks
 import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -164,5 +165,56 @@ class ProjectsViewModelTest :
             viewModel.onProjectClicked()
 
             verify { analyticsService.log(AnalyticsEvent.PROJECT_DETAILS_CLICKED) }
+        }
+
+        should("set isEmpty true when filter matches no projects and recover on Filter.ALL") {
+            val onlyAndroid = listOf(androidProject1, androidProject2)
+            coEvery { cvRepository.projects() } returns onlyAndroid
+
+            val viewModel = ProjectsViewModel(cvRepository, analyticsService)
+
+            viewModel.uiState.test {
+                awaitItem()
+                testDispatcher.scheduler.runCurrent()
+                awaitItem().isEmpty shouldBe false
+
+                viewModel.selectFilter(Filter.IOS)
+                val iosState = awaitItem()
+                iosState.projects shouldBe emptyList()
+                iosState.isEmpty shouldBe true
+
+                viewModel.selectFilter(Filter.ALL)
+                val allState = awaitItem()
+                allState.projects shouldBe onlyAndroid
+                allState.isEmpty shouldBe false
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+        should("apply filter chosen while loading once projects arrive") {
+            val deferred = CompletableDeferred<List<Project>>()
+            coEvery { cvRepository.projects() } coAnswers { deferred.await() }
+
+            val viewModel = ProjectsViewModel(cvRepository, analyticsService)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectsUiState(isLoading = true, selectedFilter = Filter.ALL)
+                testDispatcher.scheduler.runCurrent()
+
+                viewModel.selectFilter(Filter.IOS)
+                awaitItem() shouldBe ProjectsUiState(isLoading = true, selectedFilter = Filter.IOS)
+
+                deferred.complete(allProjects)
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe ProjectsUiState(
+                    isLoading = false,
+                    projects = listOf(iosProject),
+                    selectedFilter = Filter.IOS,
+                    isEmpty = false,
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
     })
