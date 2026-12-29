@@ -1,40 +1,40 @@
 package com.neocaptainnemo.cv.ui.contacts
 
-import androidx.compose.material.MaterialTheme
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import com.neocaptainnemo.cv.MainActivity
 import com.neocaptainnemo.cv.R
-import com.neocaptainnemo.cv.ui.compose.CvColors
+import com.neocaptainnemo.cv.ui.compose.CvTheme
 import com.neocaptainnemo.cv.ui.contacts.compose.CONTACTS_HEADER_SEMANTICS_NAME
 import com.neocaptainnemo.cv.ui.contacts.compose.CONTACTS_HEADER_SEMANTICS_PROF
 import com.neocaptainnemo.cv.ui.contacts.compose.CONTACTS_ITEM_SEMANTICS_ROW
-import com.neocaptainnemo.cv.ui.contacts.compose.ContactsScreen
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import com.neocaptainnemo.cv.ui.contacts.compose.ContactsContent
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 class ContactsTest {
 
     @get:Rule
-    val composeTestRule = createAndroidComposeRule<MainActivity>()
+    val composeTestRule = createComposeRule()
 
     @Test
     fun nameAndProfessionVisible() {
-        val contactsFlow: Flow<List<Any>> = flowOf(
-            listOf(ContactsHeader("http://image.jpg", "Name", "Profession"))
+        val uiState = ContactsUiState(
+            isLoading = false,
+            header = ContactsHeader(
+                image = "",
+                name = "Name",
+                profession = "Profession"
+            )
         )
-        val progressFlow = flowOf(false)
 
         composeTestRule.setContent {
-            MaterialTheme(colors = CvColors) {
-                ContactsScreen(
-                    contactsFlow = contactsFlow, progressFlow = progressFlow,
-                    itemClicked = {
-                    }
+            CvTheme {
+                ContactsContent(
+                    uiState = uiState,
+                    onContactClicked = {}
                 )
             }
         }
@@ -47,31 +47,31 @@ class ContactsTest {
 
     @Test
     fun phoneClickable() {
-        val itemValue = "value"
-
-        val contactsFlow: Flow<List<Any>> = flowOf(
-            listOf(
-                ContactSection(
-                    ContactType.PHONE, R.string.title_contacts,
-                    R.string.tap_to_call,
-                    R.drawable.ic_call,
-                    itemValue
-                )
-            )
+        val itemValue = "+1234567890"
+        val section = ContactSection(
+            type = ContactType.PHONE,
+            title = R.string.action_phone,
+            subTitle = R.string.tap_to_call,
+            img = R.drawable.ic_call,
+            value = itemValue
         )
-        val progressFlow = flowOf(false)
+        var clicked: ContactSection? = null
 
         composeTestRule.setContent {
-            MaterialTheme(colors = CvColors) {
-                ContactsScreen(
-                    contactsFlow = contactsFlow, progressFlow = progressFlow,
-                    itemClicked = {
-                    }
+            CvTheme {
+                ContactsContent(
+                    uiState = ContactsUiState(
+                        isLoading = false,
+                        sections = listOf(section)
+                    ),
+                    onContactClicked = { clicked = it }
                 )
             }
         }
 
         composeTestRule.onNodeWithTag("$CONTACTS_ITEM_SEMANTICS_ROW$itemValue")
             .performClick()
+
+        assertEquals(section, clicked)
     }
 }

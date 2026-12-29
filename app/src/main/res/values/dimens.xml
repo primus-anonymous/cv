@@ -4,5 +4,4 @@
     <dimen name="app_half_margin">8dp</dimen>
     <dimen name="app_small_margin">4dp</dimen>
     <dimen name="app_default_corner">6dp</dimen>
-    <dimen name="app_no_margin">0dp</dimen>
 </resources>

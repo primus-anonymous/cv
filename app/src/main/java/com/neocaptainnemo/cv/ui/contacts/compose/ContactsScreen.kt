@@ -1,147 +1,138 @@
 package com.neocaptainnemo.cv.ui.contacts.compose
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.stringResource
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neocaptainnemo.cv.R
-import com.neocaptainnemo.cv.core.analytics.AnalyticsEvent
-import com.neocaptainnemo.cv.core.analytics.AnalyticsService
+import com.neocaptainnemo.cv.ui.compose.CvTheme
+import com.neocaptainnemo.cv.ui.compose.EmptyState
 import com.neocaptainnemo.cv.ui.contacts.ContactSection
 import com.neocaptainnemo.cv.ui.contacts.ContactType
 import com.neocaptainnemo.cv.ui.contacts.ContactsHeader
+import com.neocaptainnemo.cv.ui.contacts.ContactsUiState
 import com.neocaptainnemo.cv.ui.contacts.ContactsViewModel
+import com.neocaptainnemo.cv.ui.util.dialPhone
+import com.neocaptainnemo.cv.ui.util.openEmail
+import com.neocaptainnemo.cv.ui.util.openTelegram
+import com.neocaptainnemo.cv.ui.util.openUrl
 
-@ExperimentalMaterial3Api
 @Composable
-fun ContactsScreen(
-    analyticsService: AnalyticsService,
-    vm: ContactsViewModel = hiltViewModel(),
-) {
+fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
     val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    val contactsList by remember(vm) { vm.contacts() }.collectAsState(initial = listOf())
+    ContactsContent(
+        uiState = uiState,
+        onContactClicked = { contact ->
+            when (contact.type) {
+                ContactType.EMAIL -> context.openEmail(contact.value)
+                ContactType.PHONE -> context.dialPhone(contact.value)
+                ContactType.GIT_HUB -> context.openUrl(contact.value)
+                ContactType.CV -> context.openUrl(contact.value)
+                ContactType.TELEGRAM -> context.openTelegram(contact.value)
+            }
+            viewModel.onContactClicked(contact.type)
+        }
+    )
+}
 
-    val progress by remember(vm) { vm.progress }.collectAsState(initial = false)
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactsContent(
+    uiState: ContactsUiState,
+    onContactClicked: ContactItemClicked,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        TopAppBar(
+            title = {
+                Text(text = stringResource(id = R.string.title_contacts))
+            }
+        )
 
-    fun onContactCLicked(contact: ContactSection) {
-        when (contact.type) {
-            ContactType.EMAIL -> {
-                Intent(
-                    Intent.ACTION_SENDTO,
-                    Uri.fromParts(
-                        "mailto",
-                        contact.value,
-                        null
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (!uiState.isLoading && uiState.header == null && uiState.sections.isEmpty()) {
+                EmptyState()
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        bottom = dimensionResource(id = R.dimen.app_default_margin)
                     )
-                ).apply {
-                    putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.mail_subject))
-                }
-                    .also {
-                        context.startActivity(
-                            Intent.createChooser(it, context.getString(R.string.mail_chooser))
+                ) {
+                    uiState.header?.let { header ->
+                        item(key = "contacts_header") {
+                            ContactHeader(
+                                header = header,
+                                modifier = Modifier.padding(
+                                    bottom = dimensionResource(id = R.dimen.app_half_margin)
+                                )
+                            )
+                        }
+                    }
+
+                    items(
+                        items = uiState.sections,
+                        key = { it.type }
+                    ) { section ->
+                        ContactItem(
+                            contact = section,
+                            onItemClicked = onContactClicked
                         )
                     }
-
-                analyticsService.log(AnalyticsEvent.EMAIL_CLICKED)
-            }
-
-            ContactType.PHONE -> {
-                Intent(
-                    Intent.ACTION_DIAL,
-                    Uri.fromParts(
-                        "tel",
-                        contact.value,
-                        null
-                    )
-                ).also {
-                    context.startActivity(it)
-                }
-
-                analyticsService.log(AnalyticsEvent.PHONE_CLICKED)
-            }
-
-            ContactType.GIT_HUB -> {
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(contact.value)
-                ).also {
-                    context.startActivity(it)
-                }
-
-                analyticsService.log(AnalyticsEvent.GIT_HUB_CLICKED)
-            }
-
-            ContactType.CV -> {
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(contact.value)
-                ).also {
-                    context.startActivity(it)
-                }
-
-                analyticsService.log(AnalyticsEvent.CV_CLICKED)
-            }
-
-            ContactType.TELEGRAM -> {
-                Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse("https://telegram.me/${contact.value}")
-                ).also {
-                    context.startActivity(it)
-                }
-
-                analyticsService.log(AnalyticsEvent.TELEGRAM_CLICKED)
-            }
-        }
-    }
-
-    Column {
-
-        TopAppBar(title = {
-            Text(text = stringResource(id = R.string.title_contacts))
-        })
-
-        Box {
-
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                contactsList.map { item ->
-                    when (item) {
-                        is ContactsHeader -> {
-                            Box(modifier = Modifier.padding(bottom = dimensionResource(id = R.dimen.app_half_margin))) {
-                                ContactHeader(item)
-                            }
-                        }
-
-                        is ContactSection -> {
-                            ContactItem(item, ::onContactCLicked)
-                        }
-                    }
                 }
             }
 
-            if (progress) {
+            if (uiState.isLoading) {
                 LinearProgressIndicator(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun PreviewContactsContent() {
+    CvTheme {
+        ContactsContent(
+            uiState = ContactsUiState(
+                isLoading = false,
+                header = ContactsHeader(
+                    image = "",
+                    name = "Jane Doe",
+                    profession = "Mobile Developer"
+                ),
+                sections = listOf(
+                    ContactSection(
+                        type = ContactType.EMAIL,
+                        title = R.string.action_email,
+                        subTitle = R.string.tap_to_send_email,
+                        img = R.drawable.ic_email,
+                        value = "jane@example.com"
+                    )
+                )
+            ),
+            onContactClicked = {}
+        )
     }
 }

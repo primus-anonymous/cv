@@ -1,89 +1,42 @@
 package com.neocaptainnemo.cv.ui.compose
 
-import android.content.Context
-import android.graphics.Bitmap
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.painter.BrushPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.graphics.drawable.toBitmap
-import coil.Coil
-import coil.request.ImageRequest
-import com.neocaptainnemo.cv.R
-
-private const val DEFAULT_WIDTH = 1000
-private const val DEFAULT_HEIGHT = 300
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 
 @Composable
 fun UrlImage(
     url: String,
-    modifier: Modifier,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+    contentScale: ContentScale = ContentScale.Crop
 ) {
-    BoxWithConstraints {
-
-        val context: Context = LocalContext.current
-
-        val asset = remember { mutableStateOf<Bitmap?>(null) }
-
-        val width = if (constraints.hasBoundedWidth) {
-            constraints.maxWidth
-        } else {
-            DEFAULT_WIDTH
-        }
-
-        val height = if (constraints.hasBoundedHeight) {
-            constraints.maxHeight
-        } else {
-            DEFAULT_HEIGHT
-        }
-
-        LaunchedEffect(url) {
-            if (url.isEmpty()) {
-                return@LaunchedEffect
-            }
-            val imageLoader = Coil.imageLoader(context)
-            val request = ImageRequest.Builder(context)
-                .data(url)
-                .placeholder(R.drawable.placeholder)
-                .error(R.drawable.placeholder)
-                .target(
-                    onStart = { placeholder ->
-                        asset.value = placeholder?.toBitmap(width, height)
-                    },
-                    onSuccess = { drawable ->
-                        asset.value = drawable.toBitmap()
-                    },
-                    onError = { error ->
-                        asset.value = error?.toBitmap(width, height)
-                    }
-                )
-                .build()
-
-            val requestDisposable = imageLoader.execute(request)
-
-//            DisposableEffect {
-//                onDispose {
-//                    requestDisposable.dispose()
-//                }
-//            }
-        }
-
-        if (asset.value == null) {
-            Box(modifier = modifier)
-        } else {
-            Image(
-                bitmap = asset.value!!.asImageBitmap(),
-                contentDescription = null,
-                modifier = modifier,
-                contentScale = ContentScale.Crop
-            )
-        }
+    val startColor = MaterialTheme.colorScheme.surfaceVariant
+    val endColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val placeholder = remember(startColor, endColor) {
+        BrushPainter(
+            Brush.linearGradient(colors = listOf(startColor, endColor))
+        )
     }
+
+    AsyncImage(
+        model = ImageRequest.Builder(LocalContext.current)
+            .data(url.ifBlank { null })
+            .crossfade(true)
+            .build(),
+        contentDescription = contentDescription,
+        placeholder = placeholder,
+        error = placeholder,
+        fallback = placeholder,
+        contentScale = contentScale,
+        modifier = modifier
+    )
 }

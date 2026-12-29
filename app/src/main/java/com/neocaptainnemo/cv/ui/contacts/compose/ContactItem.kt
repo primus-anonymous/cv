@@ -16,70 +16,68 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
 import com.neocaptainnemo.cv.R
-import com.neocaptainnemo.cv.ui.compose.LightColors
-import com.neocaptainnemo.cv.ui.compose.primary16
-import com.neocaptainnemo.cv.ui.compose.secondary14
+import com.neocaptainnemo.cv.ui.compose.CvTheme
 import com.neocaptainnemo.cv.ui.contacts.ContactSection
 import com.neocaptainnemo.cv.ui.contacts.ContactType
 
-typealias ContactItemClicked = ((contact: ContactSection) -> Unit)
+typealias ContactItemClicked = (contact: ContactSection) -> Unit
 
 const val CONTACTS_ITEM_SEMANTICS_ROW = "ContactItem_row_"
 
 @Composable
 fun ContactItem(
     contact: ContactSection,
-    itemClicked: ContactItemClicked?,
+    onItemClicked: ContactItemClicked,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
             .fillMaxWidth()
             .semantics { testTag = "$CONTACTS_ITEM_SEMANTICS_ROW${contact.value}" }
-            .clickable(onClick = {
-                itemClicked?.invoke(contact)
-            })
+            .clickable { onItemClicked(contact) }
             .padding(
                 horizontal = dimensionResource(id = R.dimen.app_default_margin),
-                vertical = dimensionResource(id = R.dimen.app_small_margin)
+                vertical = dimensionResource(id = R.dimen.app_half_margin)
             )
     ) {
-
         Icon(
             painter = painterResource(id = contact.img),
             contentDescription = null,
-            // colorFilter = ColorFilter(Color.Primary, BlendMode.SrcIn),
-            modifier = Modifier.align(Alignment.CenterVertically)
+            tint = MaterialTheme.colorScheme.primary
         )
-        Column(modifier = Modifier.padding(start = dimensionResource(id = R.dimen.app_default_margin))) {
-
+        Column(
+            modifier = Modifier.padding(start = dimensionResource(id = R.dimen.app_default_margin))
+        ) {
             Text(
                 text = stringResource(id = contact.title),
-                style = TextStyle.primary16()
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = stringResource(id = contact.subTitle),
-                style = TextStyle.secondary14()
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
-@Preview(widthDp = 200)
+@Preview(showBackground = true)
 @Composable
-fun PreviewContactItem() {
-    MaterialTheme(LightColors) {
+private fun PreviewContactItem() {
+    CvTheme {
         ContactItem(
             contact = ContactSection(
-                ContactType.CV,
-                R.string.title_cv,
-                R.string.action_cv,
-                R.drawable.ic_email,
-                "value"
+                type = ContactType.CV,
+                title = R.string.title_cv,
+                subTitle = R.string.tap_to_save_cv,
+                img = R.drawable.ic_cv,
+                value = "https://example.com/cv.pdf"
             ),
-            itemClicked = null
+            onItemClicked = {}
         )
     }
 }

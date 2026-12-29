@@ -1,42 +1,58 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("com.android.library")
-    kotlin("android")
-    id("io.fabric")
-    id("kotlin-parcelize")
-    kotlin("kapt")
+    alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.ktlint)
 }
 
-
 android {
-    compileSdk = 34
+    namespace = "com.neocaptainnemo.cv.core"
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
+
+    defaultConfig {
+        minSdk = 24
+        consumerProguardFiles("consumer-rules.pro")
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
+    testOptions {
+        unitTests.all {
+            it.useJUnitPlatform()
+        }
     }
-    namespace = "com.neocaptainnemo.cv.core"
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
+    }
 }
 
 dependencies {
+    implementation(libs.androidx.core.ktx)
 
-    val kotlinVersion: String by rootProject.extra
-    val hiltAndroid: String by rootProject.extra
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.database)
+    implementation(libs.firebase.analytics)
 
-    implementation("org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlinVersion")
+    implementation(libs.kotlinx.coroutines.core)
 
-    implementation("com.google.firebase:firebase-database:20.2.2")
-    implementation("com.google.firebase:firebase-core:21.1.1")
+    implementation(libs.hilt.android)
+    ksp(libs.hilt.compiler)
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.6.4")
-
-    implementation("com.google.dagger:hilt-android:$hiltAndroid")
-    kapt("com.google.dagger:hilt-android-compiler:$hiltAndroid")
-}
-
-kapt {
-    correctErrorTypes = true
+    testImplementation(libs.kotest.runner.junit5)
+    testImplementation(libs.kotest.assertions.core)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
+    testImplementation(libs.mockk)
 }

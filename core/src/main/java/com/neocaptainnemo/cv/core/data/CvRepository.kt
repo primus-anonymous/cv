@@ -10,24 +10,20 @@ interface CvRepository {
     /**
      * Provides the list of projects.
      */
-
     fun projects(): Flow<List<Project>>
 
     /**
-     * Provides the list of projects.
+     * Provides a single project matching [id], or null if not found.
      */
-
-    fun project(id: String): Flow<Project>
+    fun project(id: String): Flow<Project?>
 
     /**
-     * Provides the list of contacts.
+     * Provides contact information.
      */
     fun contacts(): Flow<Contacts>
 
     /**
-     * Provides common cv information.
+     * Provides common CV information sections.
      */
-
     fun commons(): Flow<List<CommonSection>>
-
 }

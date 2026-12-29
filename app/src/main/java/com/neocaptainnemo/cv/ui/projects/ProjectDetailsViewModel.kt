@@ -1,127 +1,122 @@
 package com.neocaptainnemo.cv.ui.projects
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.annotation.DrawableRes
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.neocaptainnemo.cv.R
+import com.neocaptainnemo.cv.core.analytics.AnalyticsEvent
+import com.neocaptainnemo.cv.core.analytics.AnalyticsService
 import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.Project
+import com.neocaptainnemo.cv.ui.navigation.CvRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+data class ProjectDetailsUiState(
+    val isLoading: Boolean = true,
+    val isError: Boolean = false,
+    val projectName: String = "",
+    val company: String = "",
+    val coverPic: String = "",
+    val webPic: String = "",
+    val description: String = "",
+    val duties: String = "",
+    val stack: String = "",
+    val gitHubUrl: String = "",
+    val storeUrl: String = "",
+    @DrawableRes val platformIconRes: Int = R.drawable.ic_android
+) {
+    val hasDescription: Boolean get() = description.isNotBlank()
+    val hasDuties: Boolean get() = duties.isNotBlank()
+    val hasStack: Boolean get() = stack.isNotBlank()
+    val hasGitHub: Boolean get() = gitHubUrl.isNotBlank()
+    val hasStore: Boolean get() = storeUrl.isNotBlank()
+
+    fun formatShareText(projectLabel: String, codeLabel: String): String = buildString {
+        append(projectLabel)
+        if (projectName.isNotBlank()) {
+            append(' ')
+            append(projectName)
+        }
+        if (hasStore) {
+            append(' ')
+            append(storeUrl)
+        }
+        if (hasGitHub) {
+            append(' ')
+            append(codeLabel)
+            append(' ')
+            append(gitHubUrl)
+        }
+    }
+}
 
 @HiltViewModel
 class ProjectDetailsViewModel @Inject constructor(
-    private val cvRepository: CvRepository,
-    private val app: Application,
-) : AndroidViewModel(app) {
+    savedStateHandle: SavedStateHandle,
+    cvRepository: CvRepository,
+    private val analyticsService: AnalyticsService
+) : ViewModel() {
 
-    private val _progress = MutableStateFlow(false)
+    private val projectId: String = savedStateHandle.get<String>(
+        CvRoute.ProjectDetails.ARG_PROJECT_ID
+    ).orEmpty()
 
-    val progress: Flow<Boolean> = _progress
-
-    private val _project: MutableStateFlow<Project?> = MutableStateFlow(null)
-
-    fun fetchProject(projectId: String) {
-        viewModelScope.launch {
-            cvRepository
-                .project(projectId)
-                .catch {
-                    _progress.value = false
-                }
-                .onStart {
-                    _progress.value = true
-                }
-                .onEach {
-                    _progress.value = false
-                }
-                .collect {
-                    _project.emit(it)
-                }
-        }
-    }
-
-    val shareUrl: Flow<String> = _project.filterNotNull().map { project ->
-
-        StringBuilder().apply {
-            append(app.getString(R.string.project))
-            append(' ')
-            append(project.name)
-
-            if (project.storeUrl.isNullOrEmpty()
-                .not()
-            ) {
-                append(' ')
-                append(project.storeUrl)
-            }
-
-            if (project.gitHub.isNullOrEmpty()
-                .not()
-            ) {
-                append(' ')
-                append(app.getString(R.string.code))
-                append(' ')
-                append(project.gitHub)
-            }
-        }
-            .toString()
-    }
-
-    val gitHubUrl: String?
-        get() = _project.value?.gitHub
-
-    val storeUrl: String?
-        get() = _project.value?.storeUrl
-
-    val storeVisibility: Flow<Boolean> = _project.filterNotNull()
-        .map {
-            it.storeUrl.isNullOrBlank()
-                .not()
-        }
-
-    val gitHubVisibility: Flow<Boolean> = _project.filterNotNull()
-        .map {
-            it.gitHub.isNullOrBlank()
-                .not()
-        }
-
-    val platformImage: Flow<Int> = _project.filterNotNull()
+    val uiState: StateFlow<ProjectDetailsUiState> = cvRepository.project(projectId)
         .map { project ->
-            if (project.platform == Project.PLATFORM_ANDROID) {
-                R.drawable.ic_android
+            if (project == null) {
+                ProjectDetailsUiState(isLoading = false, isError = true)
             } else {
-                R.drawable.ic_apple
+                project.toUiState()
             }
         }
+        .catch {
+            emit(ProjectDetailsUiState(isLoading = false, isError = true))
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = ProjectDetailsUiState()
+        )
 
-    val webPic: Flow<String> = _project.filterNotNull()
-        .map { it.webPic.orEmpty() }
+    fun onSourceCodeClicked() {
+        analyticsService.log(AnalyticsEvent.PROJECT_CODE_CLICKED)
+    }
 
-    val coverPic: Flow<String> = _project.filterNotNull()
-        .map { it.coverPic.orEmpty() }
+    fun onStoreClicked() {
+        analyticsService.log(AnalyticsEvent.PROJECT_STORE_CLICKED)
+    }
 
-    val projectName: Flow<String> = _project.filterNotNull()
-        .map { it.name.orEmpty() }
+    fun onShareClicked() {
+        analyticsService.log(AnalyticsEvent.PROJECT_SHARED_CLICKED)
+    }
 
-    val stack: Flow<String> = _project.filterNotNull()
-        .map { it.stack.orEmpty() }
+    private fun Project.toUiState(): ProjectDetailsUiState = ProjectDetailsUiState(
+        isLoading = false,
+        isError = false,
+        projectName = name.orEmpty(),
+        company = vendor.orEmpty(),
+        coverPic = coverPic.orEmpty(),
+        webPic = webPic.orEmpty(),
+        description = description.orEmpty(),
+        duties = duties.orEmpty(),
+        stack = stack.orEmpty(),
+        gitHubUrl = gitHub.orEmpty(),
+        storeUrl = storeUrl.orEmpty(),
+        platformIconRes = if (platform == Project.PLATFORM_ANDROID) {
+            R.drawable.ic_android
+        } else {
+            R.drawable.ic_apple
+        }
+    )
 
-    val company: Flow<String> = _project.filterNotNull()
-        .map { it.vendor.orEmpty() }
-
-    val duties: Flow<String> = _project.filterNotNull()
-        .map { it.duties.orEmpty() }
-
-    val detailsDescription: Flow<String> = _project.filterNotNull()
-        .map { it.description.orEmpty() }
-
-    val sourceCode: Flow<String> = _project.filterNotNull()
-        .map { it.gitHub.orEmpty() }
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
 }

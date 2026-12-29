@@ -5,10 +5,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.sp
-
 
 val LightColors = lightColorScheme(
     primary = md_theme_light_primary,
@@ -39,9 +35,8 @@ val LightColors = lightColorScheme(
     inversePrimary = md_theme_light_inversePrimary,
     surfaceTint = md_theme_light_surfaceTint,
     outlineVariant = md_theme_light_outlineVariant,
-    scrim = md_theme_light_scrim,
+    scrim = md_theme_light_scrim
 )
-
 
 val DarkColors = darkColorScheme(
     primary = md_theme_dark_primary,
@@ -72,26 +67,14 @@ val DarkColors = darkColorScheme(
     inversePrimary = md_theme_dark_inversePrimary,
     surfaceTint = md_theme_dark_surfaceTint,
     outlineVariant = md_theme_dark_outlineVariant,
-    scrim = md_theme_dark_scrim,
+    scrim = md_theme_dark_scrim
 )
 
 @Composable
-fun TextStyle.Companion.primary16(isDarkTheme: Boolean = isSystemInDarkTheme()) =
-    TextStyle(if (isDarkTheme) Color.White else Color.Black, 16.sp)
-
-@Composable
-fun TextStyle.Companion.primary20(isDarkTheme: Boolean = isSystemInDarkTheme()) =
-    TextStyle(if (isDarkTheme) Color.White else Color.Black, 20.sp)
-
-@Composable
-fun TextStyle.Companion.secondary14(isDarkTheme: Boolean = isSystemInDarkTheme()) =
-    TextStyle(if (isDarkTheme) Color.LightGray else Color.DarkGray, 14.sp)
-
-val TextStyle.Companion.White16
-    get() = TextStyle(Color.White, 16.sp)
-
-val TextStyle.Companion.White14
-    get() = TextStyle(Color.White, 14.sp)
-
-val TextStyle.Companion.Link14
-    get() = TextStyle(Color.Blue, 14.sp)
+fun CvTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    val colorScheme = if (darkTheme) DarkColors else LightColors
+    MaterialTheme(
+        colorScheme = colorScheme,
+        content = content
+    )
+}

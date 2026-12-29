@@ -1,26 +1,21 @@
 package com.neocaptainnemo.cv.core.locale
 
 import android.content.Context
-import android.os.Build
+import androidx.core.os.ConfigurationCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.util.*
 import javax.inject.Inject
 
-internal class LocaleServiceImpl @Inject constructor(@ApplicationContext private val context: Context) : LocaleService {
+internal class LocaleServiceImpl @Inject constructor(
+    @ApplicationContext private val context: Context
+) : LocaleService {
 
     override val locale: String
         get() {
-
-            val currentLocale: Locale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                context.resources.configuration.locales.get(0)
+            val currentLocale = ConfigurationCompat.getLocales(context.resources.configuration)[0]
+            return if (currentLocale?.language == LocaleService.LOCALE_RU) {
+                LocaleService.LOCALE_RU
             } else {
-                context.resources.configuration.locale
-            }
-
-            return if (currentLocale.language == "ru") {
-                "ru"
-            } else {
-                "en"
+                LocaleService.LOCALE_EN
             }
         }
 }

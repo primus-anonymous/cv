@@ -1,36 +1,53 @@
 package com.neocaptainnemo.cv.ui.common
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.CommonSection
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+
+data class CommonUiState(
+    val isLoading: Boolean = true,
+    val sections: List<CommonSection> = emptyList(),
+    val isEmpty: Boolean = false,
+    val isError: Boolean = false
+)
 
 @HiltViewModel
-class CommonViewModel @Inject constructor(private val cvRepository: CvRepository) : ViewModel() {
+class CommonViewModel @Inject constructor(cvRepository: CvRepository) : ViewModel() {
 
-    private val _empty = MutableStateFlow(false)
-
-    private val _progress = MutableStateFlow(false)
-
-    val empty: Flow<Boolean> = _empty
-
-    val progress: Flow<Boolean> = _progress
-
-    fun commons(): Flow<List<CommonSection>> = cvRepository.commons()
+    val uiState: StateFlow<CommonUiState> = cvRepository.commons()
+        .map { sections ->
+            CommonUiState(
+                isLoading = false,
+                sections = sections,
+                isEmpty = sections.isEmpty(),
+                isError = false
+            )
+        }
         .catch {
-            emit(listOf())
+            emit(
+                CommonUiState(
+                    isLoading = false,
+                    sections = emptyList(),
+                    isEmpty = true,
+                    isError = true
+                )
+            )
         }
-        .onStart {
-            _progress.value = true
-        }
-        .onEach {
-            _progress.value = false
-            _empty.value = it.isEmpty()
-        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = CommonUiState()
+        )
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
 }
