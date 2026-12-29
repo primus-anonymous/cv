@@ -28,4 +28,6 @@
     <string name="action_share">Поделиться</string>
     <string name="action_telegram">Telegram</string>
     <string name="tap_to_open_telegram">Связаться в Telegram</string>
+    <string name="error_loading_data">Не удалось загрузить данные. Попробуйте ещё раз.</string>
+    <string name="action_retry">Повторить</string>
 </resources>

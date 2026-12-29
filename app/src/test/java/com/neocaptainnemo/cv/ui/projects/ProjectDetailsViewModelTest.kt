@@ -11,13 +11,11 @@ import com.neocaptainnemo.cv.ui.navigation.CvRoute
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
-import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -63,7 +61,7 @@ class ProjectDetailsViewModelTest :
                 storeUrl = "https://play.google.com/store/apps/details?id=cv",
                 platform = Project.PLATFORM_ANDROID
             )
-            every { cvRepository.project("id") } returns flowOf(project)
+            coEvery { cvRepository.project("id") } returns project
 
             val viewModel = createViewModel("id")
 
@@ -99,7 +97,7 @@ class ProjectDetailsViewModelTest :
                 storeUrl = "",
                 gitHub = "  "
             )
-            every { cvRepository.project("ios_id") } returns flowOf(project)
+            coEvery { cvRepository.project("ios_id") } returns project
 
             val viewModel = createViewModel("ios_id")
 
@@ -115,7 +113,7 @@ class ProjectDetailsViewModelTest :
         }
 
         should("emit error state when project is not found") {
-            every { cvRepository.project("missing") } returns flowOf(null)
+            coEvery { cvRepository.project("missing") } returns null
 
             val viewModel = createViewModel("missing")
 
@@ -128,7 +126,7 @@ class ProjectDetailsViewModelTest :
         }
 
         should("emit error state on failed fetch") {
-            every { cvRepository.project("id") } returns flow { throw RuntimeException("Error") }
+            coEvery { cvRepository.project("id") } throws RuntimeException("Error")
 
             val viewModel = createViewModel("id")
 
@@ -136,6 +134,29 @@ class ProjectDetailsViewModelTest :
                 awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
                 testDispatcher.scheduler.runCurrent()
                 awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+        should("reload project when retry is called after error") {
+            coEvery { cvRepository.project("id") } throws RuntimeException("Error")
+
+            val viewModel = createViewModel("id")
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+
+                coEvery { cvRepository.project("id") } returns Project(name = "Recovered")
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                val recovered = awaitItem()
+                recovered.isLoading shouldBe false
+                recovered.isError shouldBe false
+                recovered.projectName shouldBe "Recovered"
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -172,7 +193,7 @@ class ProjectDetailsViewModelTest :
         }
 
         should("log analytics events for source code, store, and share clicks") {
-            every { cvRepository.project("id") } returns flowOf(Project())
+            coEvery { cvRepository.project("id") } returns Project()
             val viewModel = createViewModel("id")
 
             viewModel.onSourceCodeClicked()

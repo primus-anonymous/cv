@@ -9,13 +9,13 @@ import com.neocaptainnemo.cv.core.model.Filter
 import com.neocaptainnemo.cv.core.model.Project
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class ProjectsUiState(
     val isLoading: Boolean = true,
@@ -27,53 +27,78 @@ data class ProjectsUiState(
 
 @HiltViewModel
 class ProjectsViewModel @Inject constructor(
-    cvRepository: CvRepository,
+    private val cvRepository: CvRepository,
     private val analyticsService: AnalyticsService
 ) : ViewModel() {
 
-    private val selectedFilter = MutableStateFlow(Filter.ALL)
+    private var loadJob: Job? = null
+    private var allProjects: List<Project> = emptyList()
 
-    private val projectsResult = cvRepository.projects()
-        .map { Result.success(it) }
-        .catch { emit(Result.failure(it)) }
+    private val _uiState = MutableStateFlow(ProjectsUiState())
+    val uiState: StateFlow<ProjectsUiState> = _uiState.asStateFlow()
 
-    val uiState: StateFlow<ProjectsUiState> = combine(
-        projectsResult,
-        selectedFilter
-    ) { result, filter ->
-        result.fold(
-            onSuccess = { projects ->
-                val filtered = filterProjects(projects, filter)
-                ProjectsUiState(
-                    isLoading = false,
-                    projects = filtered,
-                    selectedFilter = filter,
-                    isEmpty = filtered.isEmpty(),
-                    isError = false
-                )
-            },
-            onFailure = {
-                ProjectsUiState(
-                    isLoading = false,
-                    projects = emptyList(),
-                    selectedFilter = filter,
-                    isEmpty = true,
-                    isError = true
-                )
-            }
-        )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = ProjectsUiState()
-    )
+    init {
+        loadProjects()
+    }
+
+    fun retry() {
+        loadProjects()
+    }
 
     fun selectFilter(filter: Filter) {
-        selectedFilter.value = filter
+        _uiState.update { current ->
+            if (current.isLoading || current.isError) {
+                current.copy(selectedFilter = filter)
+            } else {
+                val filtered = filterProjects(allProjects, filter)
+                current.copy(
+                    projects = filtered,
+                    selectedFilter = filter,
+                    isEmpty = filtered.isEmpty()
+                )
+            }
+        }
     }
 
     fun onProjectClicked() {
         analyticsService.log(AnalyticsEvent.PROJECT_DETAILS_CLICKED)
+    }
+
+    private fun loadProjects() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.update { current ->
+                ProjectsUiState(
+                    isLoading = true,
+                    selectedFilter = current.selectedFilter
+                )
+            }
+            try {
+                allProjects = cvRepository.projects()
+                _uiState.update { current ->
+                    val filtered = filterProjects(allProjects, current.selectedFilter)
+                    ProjectsUiState(
+                        isLoading = false,
+                        projects = filtered,
+                        selectedFilter = current.selectedFilter,
+                        isEmpty = filtered.isEmpty(),
+                        isError = false
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.update { current ->
+                    ProjectsUiState(
+                        isLoading = false,
+                        projects = emptyList(),
+                        selectedFilter = current.selectedFilter,
+                        isEmpty = true,
+                        isError = true
+                    )
+                }
+            }
+        }
     }
 
     private fun filterProjects(projects: List<Project>, filter: Filter): List<Project> =
@@ -82,8 +107,4 @@ class ProjectsViewModel @Inject constructor(
             Filter.ANDROID -> projects.filter { it.platform == Project.PLATFORM_ANDROID }
             Filter.IOS -> projects.filter { it.platform == Project.PLATFORM_IOS }
         }
-
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
-    }
 }

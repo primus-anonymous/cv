@@ -1,8 +1,10 @@
 package com.neocaptainnemo.cv.ui.contacts
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.neocaptainnemo.cv.R
 import com.neocaptainnemo.cv.ui.compose.CvTheme
@@ -73,5 +75,26 @@ class ContactsTest {
             .performClick()
 
         assertEquals(section, clicked)
+    }
+
+    @Test
+    fun errorStateShowsRetryAndInvokesCallback() {
+        var retried = false
+
+        composeTestRule.setContent {
+            CvTheme {
+                ContactsContent(
+                    uiState = ContactsUiState(isLoading = false, isError = true),
+                    onContactClicked = {},
+                    onRetry = { retried = true }
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Retry")
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(true, retried)
     }
 }

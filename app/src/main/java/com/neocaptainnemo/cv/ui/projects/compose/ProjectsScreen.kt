@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -13,7 +12,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -34,6 +32,8 @@ import com.neocaptainnemo.cv.core.model.Filter
 import com.neocaptainnemo.cv.core.model.Project
 import com.neocaptainnemo.cv.ui.compose.CvTheme
 import com.neocaptainnemo.cv.ui.compose.EmptyState
+import com.neocaptainnemo.cv.ui.compose.ErrorState
+import com.neocaptainnemo.cv.ui.compose.LoadingState
 import com.neocaptainnemo.cv.ui.projects.ProjectsUiState
 import com.neocaptainnemo.cv.ui.projects.ProjectsViewModel
 
@@ -54,7 +54,8 @@ fun ProjectsScreen(
         onProjectClicked = { project ->
             viewModel.onProjectClicked()
             onProjectClicked(project)
-        }
+        },
+        onRetry = viewModel::retry
     )
 }
 
@@ -64,6 +65,7 @@ fun ProjectsContent(
     uiState: ProjectsUiState,
     onFilterSelected: (Filter) -> Unit,
     onProjectClicked: ProjectItemClicked,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -115,33 +117,30 @@ fun ProjectsContent(
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!uiState.isLoading && uiState.isEmpty) {
-                EmptyState()
-            } else {
-                val halfMargin = dimensionResource(id = R.dimen.app_half_margin)
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = MinGridCellSize),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(halfMargin),
-                    horizontalArrangement = Arrangement.spacedBy(halfMargin),
-                    verticalArrangement = Arrangement.spacedBy(halfMargin)
-                ) {
-                    items(
-                        items = uiState.projects,
-                        key = { it.id }
-                    ) { project ->
-                        ProjectItem(
-                            project = project,
-                            onItemClicked = onProjectClicked
-                        )
+            when {
+                uiState.isLoading -> LoadingState()
+                uiState.isError -> ErrorState(onRetry = onRetry)
+                uiState.isEmpty -> EmptyState()
+                else -> {
+                    val halfMargin = dimensionResource(id = R.dimen.app_half_margin)
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = MinGridCellSize),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(halfMargin),
+                        horizontalArrangement = Arrangement.spacedBy(halfMargin),
+                        verticalArrangement = Arrangement.spacedBy(halfMargin)
+                    ) {
+                        items(
+                            items = uiState.projects,
+                            key = { it.id }
+                        ) { project ->
+                            ProjectItem(
+                                project = project,
+                                onItemClicked = onProjectClicked
+                            )
+                        }
                     }
                 }
-            }
-
-            if (uiState.isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
@@ -160,7 +159,8 @@ private fun PreviewProjectsContent() {
                 )
             ),
             onFilterSelected = {},
-            onProjectClicked = {}
+            onProjectClicked = {},
+            onRetry = {}
         )
     }
 }

@@ -4,12 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -24,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neocaptainnemo.cv.R
 import com.neocaptainnemo.cv.ui.compose.CvTheme
 import com.neocaptainnemo.cv.ui.compose.EmptyState
+import com.neocaptainnemo.cv.ui.compose.ErrorState
+import com.neocaptainnemo.cv.ui.compose.LoadingState
 import com.neocaptainnemo.cv.ui.contacts.ContactSection
 import com.neocaptainnemo.cv.ui.contacts.ContactType
 import com.neocaptainnemo.cv.ui.contacts.ContactsHeader
@@ -50,7 +50,8 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
                 ContactType.TELEGRAM -> context.openTelegram(contact.value)
             }
             viewModel.onContactClicked(contact.type)
-        }
+        },
+        onRetry = viewModel::retry
     )
 }
 
@@ -59,6 +60,7 @@ fun ContactsScreen(viewModel: ContactsViewModel = hiltViewModel()) {
 fun ContactsContent(
     uiState: ContactsUiState,
     onContactClicked: ContactItemClicked,
+    onRetry: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -69,42 +71,39 @@ fun ContactsContent(
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!uiState.isLoading && uiState.header == null && uiState.sections.isEmpty()) {
-                EmptyState()
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        bottom = dimensionResource(id = R.dimen.app_default_margin)
-                    )
-                ) {
-                    uiState.header?.let { header ->
-                        item(key = "contacts_header") {
-                            ContactHeader(
-                                header = header,
-                                modifier = Modifier.padding(
-                                    bottom = dimensionResource(id = R.dimen.app_half_margin)
+            when {
+                uiState.isLoading -> LoadingState()
+                uiState.isError -> ErrorState(onRetry = onRetry)
+                uiState.header == null && uiState.sections.isEmpty() -> EmptyState()
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            bottom = dimensionResource(id = R.dimen.app_default_margin)
+                        )
+                    ) {
+                        uiState.header?.let { header ->
+                            item(key = "contacts_header") {
+                                ContactHeader(
+                                    header = header,
+                                    modifier = Modifier.padding(
+                                        bottom = dimensionResource(id = R.dimen.app_half_margin)
+                                    )
                                 )
+                            }
+                        }
+
+                        items(
+                            items = uiState.sections,
+                            key = { it.type }
+                        ) { section ->
+                            ContactItem(
+                                contact = section,
+                                onItemClicked = onContactClicked
                             )
                         }
                     }
-
-                    items(
-                        items = uiState.sections,
-                        key = { it.type }
-                    ) { section ->
-                        ContactItem(
-                            contact = section,
-                            onItemClicked = onContactClicked
-                        )
-                    }
                 }
-            }
-
-            if (uiState.isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }

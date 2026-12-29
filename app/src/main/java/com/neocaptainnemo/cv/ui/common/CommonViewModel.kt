@@ -6,11 +6,12 @@ import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.CommonSection
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class CommonUiState(
     val isLoading: Boolean = true,
@@ -20,34 +21,43 @@ data class CommonUiState(
 )
 
 @HiltViewModel
-class CommonViewModel @Inject constructor(cvRepository: CvRepository) : ViewModel() {
+class CommonViewModel @Inject constructor(private val cvRepository: CvRepository) : ViewModel() {
 
-    val uiState: StateFlow<CommonUiState> = cvRepository.commons()
-        .map { sections ->
-            CommonUiState(
-                isLoading = false,
-                sections = sections,
-                isEmpty = sections.isEmpty(),
-                isError = false
-            )
-        }
-        .catch {
-            emit(
-                CommonUiState(
+    private var loadJob: Job? = null
+
+    private val _uiState = MutableStateFlow(CommonUiState())
+    val uiState: StateFlow<CommonUiState> = _uiState.asStateFlow()
+
+    init {
+        loadCommons()
+    }
+
+    fun retry() {
+        loadCommons()
+    }
+
+    private fun loadCommons() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = CommonUiState(isLoading = true)
+            try {
+                val sections = cvRepository.commons()
+                _uiState.value = CommonUiState(
+                    isLoading = false,
+                    sections = sections,
+                    isEmpty = sections.isEmpty(),
+                    isError = false
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = CommonUiState(
                     isLoading = false,
                     sections = emptyList(),
                     isEmpty = true,
                     isError = true
                 )
-            )
+            }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = CommonUiState()
-        )
-
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

@@ -31,7 +31,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +61,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.neocaptainnemo.cv.R
 import com.neocaptainnemo.cv.ui.compose.CvTheme
+import com.neocaptainnemo.cv.ui.compose.ErrorState
+import com.neocaptainnemo.cv.ui.compose.LoadingState
 import com.neocaptainnemo.cv.ui.compose.UrlImage
 import com.neocaptainnemo.cv.ui.projects.ProjectDetailsUiState
 import com.neocaptainnemo.cv.ui.projects.ProjectDetailsViewModel
@@ -101,7 +102,8 @@ fun ProjectDetailsScreen(
             )
             viewModel.onShareClicked()
             context.shareText(shareText)
-        }
+        },
+        onRetry = viewModel::retry
     )
 }
 
@@ -113,6 +115,7 @@ fun ProjectDetailsContent(
     onSourceCodeClicked: () -> Unit,
     onStoreClicked: () -> Unit,
     onShareClicked: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -138,62 +141,70 @@ fun ProjectDetailsContent(
     val smallMargin = dimensionResource(id = R.dimen.app_small_margin)
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .windowInsetsPadding(
-                    WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
-                )
-        ) {
-            ProjectDetailsHeader(
-                coverPic = uiState.coverPic,
-                webPic = uiState.webPic,
-                projectName = uiState.projectName,
-                company = uiState.company
-            )
-
-            if (uiState.hasDescription) {
-                SectionDescription(html = uiState.description)
-            }
-
-            if (uiState.hasDuties) {
-                SectionTitle(titleRes = R.string.duties)
-                SectionDescription(html = uiState.duties)
-            }
-
-            if (uiState.hasStack) {
-                SectionTitle(titleRes = R.string.stack)
-                SectionDescription(html = uiState.stack)
-            }
-
-            if (uiState.hasGitHub) {
-                SectionTitle(titleRes = R.string.source_code)
-                Text(
-                    text = uiState.gitHubUrl,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.primary,
-                        textDecoration = TextDecoration.Underline
-                    ),
+        when {
+            uiState.isLoading -> LoadingState()
+            uiState.isError -> ErrorState(onRetry = onRetry)
+            else -> {
+                Column(
                     modifier = Modifier
-                        .clickable(onClick = onSourceCodeClicked)
-                        .padding(
-                            horizontal = defaultMargin,
-                            vertical = smallMargin
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)
                         )
-                )
-            }
+                ) {
+                    ProjectDetailsHeader(
+                        coverPic = uiState.coverPic,
+                        webPic = uiState.webPic,
+                        projectName = uiState.projectName,
+                        company = uiState.company
+                    )
 
-            Spacer(
-                modifier = Modifier.height(
-                    if (uiState.hasStore) FabBottomClearance else defaultMargin + halfMargin
-                )
-            )
-            Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                    if (uiState.hasDescription) {
+                        SectionDescription(html = uiState.description)
+                    }
+
+                    if (uiState.hasDuties) {
+                        SectionTitle(titleRes = R.string.duties)
+                        SectionDescription(html = uiState.duties)
+                    }
+
+                    if (uiState.hasStack) {
+                        SectionTitle(titleRes = R.string.stack)
+                        SectionDescription(html = uiState.stack)
+                    }
+
+                    if (uiState.hasGitHub) {
+                        SectionTitle(titleRes = R.string.source_code)
+                        Text(
+                            text = uiState.gitHubUrl,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                color = MaterialTheme.colorScheme.primary,
+                                textDecoration = TextDecoration.Underline
+                            ),
+                            modifier = Modifier
+                                .clickable(onClick = onSourceCodeClicked)
+                                .padding(
+                                    horizontal = defaultMargin,
+                                    vertical = smallMargin
+                                )
+                        )
+                    }
+
+                    Spacer(
+                        modifier = Modifier.height(
+                            if (uiState.hasStore) FabBottomClearance else defaultMargin + halfMargin
+                        )
+                    )
+                    Spacer(
+                        modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
+                    )
+                }
+            }
         }
 
         AnimatedVisibility(
-            visible = uiState.hasStore && isFabVisible,
+            visible = !uiState.isLoading && !uiState.isError && uiState.hasStore && isFabVisible,
             enter = scaleIn() + fadeIn(),
             exit = scaleOut() + fadeOut(),
             modifier = Modifier
@@ -237,16 +248,18 @@ fun ProjectDetailsContent(
                 }
             },
             actions = {
-                IconButton(
-                    onClick = onShareClicked,
-                    colors = IconButtonDefaults.iconButtonColors(
-                        containerColor = iconContainerColor
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_share),
-                        contentDescription = stringResource(id = R.string.action_share)
-                    )
+                if (!uiState.isLoading && !uiState.isError) {
+                    IconButton(
+                        onClick = onShareClicked,
+                        colors = IconButtonDefaults.iconButtonColors(
+                            containerColor = iconContainerColor
+                        )
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_share),
+                            contentDescription = stringResource(id = R.string.action_share)
+                        )
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -254,14 +267,6 @@ fun ProjectDetailsContent(
                 scrolledContainerColor = Color.Transparent
             )
         )
-
-        if (uiState.isLoading) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-            )
-        }
     }
 }
 
@@ -356,7 +361,8 @@ private fun PreviewProjectDetailsContent() {
             onBackClicked = {},
             onSourceCodeClicked = {},
             onStoreClicked = {},
-            onShareClicked = {}
+            onShareClicked = {},
+            onRetry = {}
         )
     }
 }

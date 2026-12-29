@@ -5,11 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -26,16 +24,21 @@ import com.neocaptainnemo.cv.ui.common.CommonUiState
 import com.neocaptainnemo.cv.ui.common.CommonViewModel
 import com.neocaptainnemo.cv.ui.compose.CvTheme
 import com.neocaptainnemo.cv.ui.compose.EmptyState
+import com.neocaptainnemo.cv.ui.compose.ErrorState
+import com.neocaptainnemo.cv.ui.compose.LoadingState
 
 @Composable
 fun CommonScreen(viewModel: CommonViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    CommonContent(uiState = uiState)
+    CommonContent(
+        uiState = uiState,
+        onRetry = viewModel::retry
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CommonContent(uiState: CommonUiState, modifier: Modifier = Modifier) {
+fun CommonContent(uiState: CommonUiState, onRetry: () -> Unit, modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize()) {
         TopAppBar(
             title = {
@@ -44,31 +47,28 @@ fun CommonContent(uiState: CommonUiState, modifier: Modifier = Modifier) {
         )
 
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!uiState.isLoading && uiState.isEmpty) {
-                EmptyState()
-            } else {
-                val halfMargin = dimensionResource(id = R.dimen.app_half_margin)
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(halfMargin),
-                    verticalArrangement = Arrangement.spacedBy(halfMargin)
-                ) {
-                    itemsIndexed(
-                        items = uiState.sections,
-                        key = { index, item -> "${index}_${item.title.orEmpty()}" }
-                    ) { _, item ->
-                        CommonSectionItem(
-                            title = item.title.orEmpty(),
-                            description = item.description.orEmpty()
-                        )
+            when {
+                uiState.isLoading -> LoadingState()
+                uiState.isError -> ErrorState(onRetry = onRetry)
+                uiState.isEmpty -> EmptyState()
+                else -> {
+                    val halfMargin = dimensionResource(id = R.dimen.app_half_margin)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(halfMargin),
+                        verticalArrangement = Arrangement.spacedBy(halfMargin)
+                    ) {
+                        itemsIndexed(
+                            items = uiState.sections,
+                            key = { index, item -> "${index}_${item.title.orEmpty()}" }
+                        ) { _, item ->
+                            CommonSectionItem(
+                                title = item.title.orEmpty(),
+                                description = item.description.orEmpty()
+                            )
+                        }
                     }
                 }
-            }
-
-            if (uiState.isLoading) {
-                LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
@@ -88,7 +88,8 @@ private fun PreviewCommonContent() {
                             "Building modern mobile apps."
                     )
                 )
-            )
+            ),
+            onRetry = {}
         )
     }
 }

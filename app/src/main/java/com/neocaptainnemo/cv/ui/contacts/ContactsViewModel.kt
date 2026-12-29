@@ -8,11 +8,12 @@ import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.Contacts
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class ContactsUiState(
     val isLoading: Boolean = true,
@@ -23,30 +24,44 @@ data class ContactsUiState(
 
 @HiltViewModel
 class ContactsViewModel @Inject constructor(
-    cvRepository: CvRepository,
+    private val cvRepository: CvRepository,
     private val analyticsService: AnalyticsService
 ) : ViewModel() {
 
-    val uiState: StateFlow<ContactsUiState> = cvRepository.contacts()
-        .map { contacts -> contacts.toUiState() }
-        .catch {
-            emit(
-                ContactsUiState(
+    private var loadJob: Job? = null
+
+    private val _uiState = MutableStateFlow(ContactsUiState())
+    val uiState: StateFlow<ContactsUiState> = _uiState.asStateFlow()
+
+    init {
+        loadContacts()
+    }
+
+    fun retry() {
+        loadContacts()
+    }
+
+    fun onContactClicked(type: ContactType) {
+        analyticsService.log(type.analyticsEvent)
+    }
+
+    private fun loadContacts() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = ContactsUiState(isLoading = true)
+            try {
+                _uiState.value = cvRepository.contacts().toUiState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = ContactsUiState(
                     isLoading = false,
                     header = null,
                     sections = emptyList(),
                     isError = true
                 )
-            )
+            }
         }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = ContactsUiState()
-        )
-
-    fun onContactClicked(type: ContactType) {
-        analyticsService.log(type.analyticsEvent)
     }
 
     private fun Contacts.toUiState(): ContactsUiState {
@@ -120,9 +135,5 @@ class ContactsViewModel @Inject constructor(
             sections = sections,
             isError = false
         )
-    }
-
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

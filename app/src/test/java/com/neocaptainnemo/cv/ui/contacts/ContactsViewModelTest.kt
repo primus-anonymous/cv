@@ -9,13 +9,11 @@ import com.neocaptainnemo.cv.core.model.Contacts
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
-import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -93,7 +91,7 @@ class ContactsViewModelTest :
         }
 
         should("emit loading then all sections on successful fetch") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts)
+            coEvery { cvRepository.contacts() } returns fullContacts
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -117,7 +115,7 @@ class ContactsViewModelTest :
         }
 
         should("omit email when null or blank") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts.copy(email = "   "))
+            coEvery { cvRepository.contacts() } returns fullContacts.copy(email = "   ")
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -135,7 +133,7 @@ class ContactsViewModelTest :
         }
 
         should("omit phone when null") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts.copy(phone = null))
+            coEvery { cvRepository.contacts() } returns fullContacts.copy(phone = null)
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -153,7 +151,7 @@ class ContactsViewModelTest :
         }
 
         should("omit cv when null") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts.copy(cvUrl = null))
+            coEvery { cvRepository.contacts() } returns fullContacts.copy(cvUrl = null)
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -171,7 +169,7 @@ class ContactsViewModelTest :
         }
 
         should("omit github when null") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts.copy(github = null))
+            coEvery { cvRepository.contacts() } returns fullContacts.copy(github = null)
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -189,7 +187,7 @@ class ContactsViewModelTest :
         }
 
         should("omit telegram when null") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts.copy(telegram = null))
+            coEvery { cvRepository.contacts() } returns fullContacts.copy(telegram = null)
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -207,7 +205,7 @@ class ContactsViewModelTest :
         }
 
         should("emit error state on failed fetch") {
-            every { cvRepository.contacts() } returns flow { throw RuntimeException("Error") }
+            coEvery { cvRepository.contacts() } throws RuntimeException("Error")
 
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
@@ -224,8 +222,31 @@ class ContactsViewModelTest :
             }
         }
 
+        should("reload contacts when retry is called after error") {
+            coEvery { cvRepository.contacts() } throws RuntimeException("Error")
+
+            val viewModel = ContactsViewModel(cvRepository, analyticsService)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ContactsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem().isError shouldBe true
+
+                coEvery { cvRepository.contacts() } returns fullContacts
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe ContactsUiState(isLoading = true)
+                val recovered = awaitItem()
+                recovered.isLoading shouldBe false
+                recovered.isError shouldBe false
+                recovered.header shouldBe expectedHeader
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
         should("log matching analytics event when contact is clicked") {
-            every { cvRepository.contacts() } returns flowOf(fullContacts)
+            coEvery { cvRepository.contacts() } returns fullContacts
             val viewModel = ContactsViewModel(cvRepository, analyticsService)
 
             viewModel.onContactClicked(ContactType.EMAIL)

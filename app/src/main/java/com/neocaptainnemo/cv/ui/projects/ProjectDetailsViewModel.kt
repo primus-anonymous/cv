@@ -12,11 +12,12 @@ import com.neocaptainnemo.cv.core.model.Project
 import com.neocaptainnemo.cv.ui.navigation.CvRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 data class ProjectDetailsUiState(
     val isLoading: Boolean = true,
@@ -60,30 +61,26 @@ data class ProjectDetailsUiState(
 @HiltViewModel
 class ProjectDetailsViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    cvRepository: CvRepository,
+    private val cvRepository: CvRepository,
     private val analyticsService: AnalyticsService
 ) : ViewModel() {
+
+    private var loadJob: Job? = null
 
     private val projectId: String = savedStateHandle.get<String>(
         CvRoute.ProjectDetails.ARG_PROJECT_ID
     ).orEmpty()
 
-    val uiState: StateFlow<ProjectDetailsUiState> = cvRepository.project(projectId)
-        .map { project ->
-            if (project == null) {
-                ProjectDetailsUiState(isLoading = false, isError = true)
-            } else {
-                project.toUiState()
-            }
-        }
-        .catch {
-            emit(ProjectDetailsUiState(isLoading = false, isError = true))
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = ProjectDetailsUiState()
-        )
+    private val _uiState = MutableStateFlow(ProjectDetailsUiState())
+    val uiState: StateFlow<ProjectDetailsUiState> = _uiState.asStateFlow()
+
+    init {
+        loadProject()
+    }
+
+    fun retry() {
+        loadProject()
+    }
 
     fun onSourceCodeClicked() {
         analyticsService.log(AnalyticsEvent.PROJECT_CODE_CLICKED)
@@ -95,6 +92,22 @@ class ProjectDetailsViewModel @Inject constructor(
 
     fun onShareClicked() {
         analyticsService.log(AnalyticsEvent.PROJECT_SHARED_CLICKED)
+    }
+
+    private fun loadProject() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = ProjectDetailsUiState(isLoading = true)
+            try {
+                val project = cvRepository.project(projectId)
+                _uiState.value = project?.toUiState()
+                    ?: ProjectDetailsUiState(isLoading = false, isError = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = ProjectDetailsUiState(isLoading = false, isError = true)
+            }
+        }
     }
 
     private fun Project.toUiState(): ProjectDetailsUiState = ProjectDetailsUiState(
@@ -115,8 +128,4 @@ class ProjectDetailsViewModel @Inject constructor(
             R.drawable.ic_apple
         }
     )
-
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
-    }
 }

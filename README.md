@@ -13,7 +13,7 @@
 
 ## Возможности
 
-- **Горячее обновление данных и офлайн-кэш** — синхронизация с Firebase Realtime Database с включённой локальной персистентностью.
+- **Загрузка данных и офлайн-кэш** — однократные запросы к Firebase Realtime Database (`get().await()`) с включённой локальной офлайн-персистентностью.
 - **Локализация (`ru` / `en`)** — автоматическое определение языка устройства с резервным переключением на английский при отсутствии перевода.
 - **Контакты** — профиль разработчика и быстрые действия для звонка, Telegram, отправки email, перехода на GitHub и открытия PDF-версии резюме.
 - **Проекты** — адаптивная сетка проектов с фильтрацией по платформам (**Все / Android / iOS**) и детальным экраном (описание с поддержкой HTML, обязанности, стек технологий, ссылка на исходный код, кнопка перехода в магазин и кнопка «Поделиться»).
@@ -26,7 +26,7 @@
 - **Язык:** Kotlin 2.4
 - **UI:** Jetpack Compose, Material 3, edge-to-edge, Coil 3 (загрузка изображений)
 - **Навигация:** Type-safe Navigation Compose (`kotlinx.serialization`)
-- **Архитектура и асинхронность:** MVVM / UDF (`StateFlow`, `SharingStarted.WhileSubscribed`), Kotlin Coroutines & Flow
+- **Архитектура и асинхронность:** MVVM / UDF (`StateFlow`), Kotlin Coroutines (`suspend` + `kotlinx-coroutines-play-services`)
 - **DI:** Hilt + KSP
 - **Бэкенд и аналитика:** Firebase Realtime Database, Firebase Analytics (через Firebase BoM)
 - **Сборка и качество кода:** Gradle 9 (Kotlin DSL + Version Catalog `gradle/libs.versions.toml`), AGP 9, ktlint, Android Lint, GitHub Actions CI
@@ -80,7 +80,7 @@ Interactive Android CV app for a mobile software developer powered by **Firebase
 
 ## Features
 
-- **Hot data updates & offline cache** — live updates from Firebase Realtime Database with offline persistence enabled.
+- **On-demand fetch & offline cache** — one-shot reads from Firebase Realtime Database (`get().await()`) with local offline persistence enabled.
 - **Localization (`en` / `ru`)** — automatic device locale detection with English fallback when a localized key is missing.
 - **Contacts** — developer header and one-tap actions for phone call, Telegram, email, GitHub profile, and PDF CV.
 - **Projects** — adaptive grid with platform filtering (**All / Android / iOS**) and a rich project details screen (HTML-formatted description, duties, tech stack, source code link, store FAB, and share action).
@@ -93,7 +93,7 @@ Interactive Android CV app for a mobile software developer powered by **Firebase
 - **Language:** Kotlin 2.4
 - **UI:** Jetpack Compose, Material 3, edge-to-edge, Coil 3 (image loading)
 - **Navigation:** Type-safe Navigation Compose (`kotlinx.serialization`)
-- **Architecture & Async:** MVVM / UDF (`StateFlow`, `SharingStarted.WhileSubscribed`), Kotlin Coroutines & Flow
+- **Architecture & Async:** MVVM / UDF (`StateFlow`), Kotlin Coroutines (`suspend` + `kotlinx-coroutines-play-services`)
 - **DI:** Hilt + KSP
 - **Backend & Analytics:** Firebase Realtime Database, Firebase Analytics (via Firebase BoM)
 - **Build & Quality:** Gradle 9 (Kotlin DSL + Version Catalog `gradle/libs.versions.toml`), AGP 9, ktlint, Android Lint, GitHub Actions CI

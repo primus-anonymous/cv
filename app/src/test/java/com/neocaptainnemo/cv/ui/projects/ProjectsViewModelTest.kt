@@ -9,13 +9,11 @@ import com.neocaptainnemo.cv.core.model.Project
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
-import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -45,7 +43,7 @@ class ProjectsViewModelTest :
         }
 
         should("emit loading then projects on successful fetch") {
-            every { cvRepository.projects() } returns flowOf(allProjects)
+            coEvery { cvRepository.projects() } returns allProjects
 
             val viewModel = ProjectsViewModel(cvRepository, analyticsService)
 
@@ -64,7 +62,7 @@ class ProjectsViewModelTest :
         }
 
         should("emit empty state when repository returns empty list") {
-            every { cvRepository.projects() } returns flowOf(emptyList())
+            coEvery { cvRepository.projects() } returns emptyList()
 
             val viewModel = ProjectsViewModel(cvRepository, analyticsService)
 
@@ -83,7 +81,7 @@ class ProjectsViewModelTest :
         }
 
         should("filter projects reactively by platform") {
-            every { cvRepository.projects() } returns flowOf(allProjects)
+            coEvery { cvRepository.projects() } returns allProjects
 
             val viewModel = ProjectsViewModel(cvRepository, analyticsService)
 
@@ -93,19 +91,16 @@ class ProjectsViewModelTest :
                 awaitItem().projects shouldBe allProjects
 
                 viewModel.selectFilter(Filter.ANDROID)
-                testDispatcher.scheduler.runCurrent()
                 val androidState = awaitItem()
                 androidState.selectedFilter shouldBe Filter.ANDROID
                 androidState.projects shouldBe listOf(androidProject1, androidProject2)
 
                 viewModel.selectFilter(Filter.IOS)
-                testDispatcher.scheduler.runCurrent()
                 val iosState = awaitItem()
                 iosState.selectedFilter shouldBe Filter.IOS
                 iosState.projects shouldBe listOf(iosProject)
 
                 viewModel.selectFilter(Filter.ALL)
-                testDispatcher.scheduler.runCurrent()
                 val allState = awaitItem()
                 allState.selectedFilter shouldBe Filter.ALL
                 allState.projects shouldBe allProjects
@@ -115,7 +110,7 @@ class ProjectsViewModelTest :
         }
 
         should("emit error state on failed fetch") {
-            every { cvRepository.projects() } returns flow { throw RuntimeException("Error") }
+            coEvery { cvRepository.projects() } throws RuntimeException("Error")
 
             val viewModel = ProjectsViewModel(cvRepository, analyticsService)
 
@@ -133,8 +128,37 @@ class ProjectsViewModelTest :
             }
         }
 
+        should("reload projects preserving selected filter when retry is called after error") {
+            coEvery { cvRepository.projects() } throws RuntimeException("Error")
+
+            val viewModel = ProjectsViewModel(cvRepository, analyticsService)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem().isError shouldBe true
+
+                viewModel.selectFilter(Filter.IOS)
+                awaitItem().selectedFilter shouldBe Filter.IOS
+
+                coEvery { cvRepository.projects() } returns allProjects
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe ProjectsUiState(isLoading = true, selectedFilter = Filter.IOS)
+                awaitItem() shouldBe ProjectsUiState(
+                    isLoading = false,
+                    projects = listOf(iosProject),
+                    selectedFilter = Filter.IOS,
+                    isEmpty = false,
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
         should("log analytics event when project is clicked") {
-            every { cvRepository.projects() } returns flowOf(allProjects)
+            coEvery { cvRepository.projects() } returns allProjects
             val viewModel = ProjectsViewModel(cvRepository, analyticsService)
 
             viewModel.onProjectClicked()
