@@ -1,444 +1,245 @@
 package com.neocaptainnemo.cv.ui.projects
 
-import android.app.Application
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import com.neocaptainnemo.cv.R
+import com.neocaptainnemo.cv.core.analytics.AnalyticsEvent
+import com.neocaptainnemo.cv.core.analytics.AnalyticsService
 import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.Project
+import com.neocaptainnemo.cv.ui.navigation.CvRoute
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
-import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-@ExperimentalCoroutinesApi
-class ProjectDetailsViewModelTest : ShouldSpec({
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProjectDetailsViewModelTest :
+    ShouldSpec({
 
-    val app: Application = mockk()
+        val cvRepository: CvRepository = mockk()
+        val analyticsService: AnalyticsService = mockk(relaxed = true)
+        lateinit var testDispatcher: TestDispatcher
 
-    val cvRepository: CvRepository = mockk()
+        fun createViewModel(projectId: String = "id"): ProjectDetailsViewModel =
+            ProjectDetailsViewModel(
+                savedStateHandle = SavedStateHandle(
+                    mapOf(CvRoute.ProjectDetails.ARG_PROJECT_ID to projectId)
+                ),
+                cvRepository = cvRepository,
+                analyticsService = analyticsService
+            )
 
-    lateinit var viewModel: ProjectDetailsViewModel
-
-    beforeTest {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
-
-        viewModel = ProjectDetailsViewModel(cvRepository, app)
-    }
-
-    afterTest {
-        clearAllMocks(true)
-    }
-
-    should("progress during successful fetch") {
-
-        Dispatchers.setMain(Dispatchers.Default)
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(Project())
-
-        viewModel.progress.test {
-            awaitItem() shouldBe false
-
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe true
-            awaitItem() shouldBe false
-
-            cancelAndIgnoreRemainingEvents()
+        beforeTest {
+            testDispatcher = StandardTestDispatcher()
+            Dispatchers.setMain(testDispatcher)
         }
 
-    }
-
-    should("progress during failed fetch") {
-
-        Dispatchers.setMain(Dispatchers.Default)
-
-        every {
-            cvRepository.project("id")
-        } returns flow {
-            throw RuntimeException()
+        afterTest {
+            Dispatchers.resetMain()
+            clearAllMocks()
         }
 
-        viewModel.progress.test {
-            awaitItem() shouldBe false
+        should("emit loading then full project details on successful fetch") {
+            val project = Project(
+                name = "CV App",
+                vendor = "Company",
+                coverPic = "https://example.com/cover.png",
+                webPic = "https://example.com/web.png",
+                description = "Description",
+                duties = "Duties",
+                stack = "Kotlin, Compose",
+                gitHub = "https://github.com/example/cv",
+                storeUrl = "https://play.google.com/store/apps/details?id=cv",
+                platform = Project.PLATFORM_ANDROID
+            )
+            coEvery { cvRepository.project("id") } returns project
 
-            viewModel.fetchProject("id")
+            val viewModel = createViewModel("id")
 
-            awaitItem() shouldBe true
-            awaitItem() shouldBe false
-
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                val state = awaitItem()
+                state.isLoading shouldBe false
+                state.isError shouldBe false
+                state.projectName shouldBe "CV App"
+                state.company shouldBe "Company"
+                state.coverPic shouldBe "https://example.com/cover.png"
+                state.webPic shouldBe "https://example.com/web.png"
+                state.description shouldBe "Description"
+                state.duties shouldBe "Duties"
+                state.stack shouldBe "Kotlin, Compose"
+                state.gitHubUrl shouldBe "https://github.com/example/cv"
+                state.storeUrl shouldBe "https://play.google.com/store/apps/details?id=cv"
+                state.platformIconRes shouldBe R.drawable.ic_android
+                state.hasStore shouldBe true
+                state.hasGitHub shouldBe true
+                state.hasDescription shouldBe true
+                state.hasDuties shouldBe true
+                state.hasStack shouldBe true
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
+        should("use apple icon for iOS project and hide empty store/github") {
+            val project = Project(
+                name = "iOS App",
+                platform = Project.PLATFORM_IOS,
+                storeUrl = "",
+                gitHub = "  "
+            )
+            coEvery { cvRepository.project("ios_id") } returns project
 
-    should("testing share url with only name") {
+            val viewModel = createViewModel("ios_id")
 
-        every {
-            app.getString(R.string.project)
-        } returns "Project"
-
-        val project = Project(name = "Name")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-        viewModel.shareUrl.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "Project Name"
-
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem()
+                testDispatcher.scheduler.runCurrent()
+                val state = awaitItem()
+                state.platformIconRes shouldBe R.drawable.ic_apple
+                state.hasStore shouldBe false
+                state.hasGitHub shouldBe false
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
+        should("emit error state when project is not found") {
+            coEvery { cvRepository.project("missing") } returns null
 
-    should("testing share url with store url") {
+            val viewModel = createViewModel("missing")
 
-        every {
-            app.getString(R.string.project)
-        } returns "Project"
-
-        val project = Project(
-            name = "Name",
-            storeUrl = "www.some.com"
-        )
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-        viewModel.shareUrl.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "Project Name www.some.com"
-
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
+        should("emit error state on failed fetch") {
+            coEvery { cvRepository.project("id") } throws RuntimeException("Error")
 
-    should("testing share url with github url") {
+            val viewModel = createViewModel("id")
 
-        every {
-            app.getString(R.string.project)
-        } returns "Project"
-
-        every {
-            app.getString(R.string.code)
-        } returns "Code"
-
-        val project = Project(
-            name = "Name",
-            gitHub = "github.com"
-        )
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-        viewModel.shareUrl.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "Project Name Code github.com"
-
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
+        should("reload project when retry is called after error") {
+            coEvery { cvRepository.project("id") } throws RuntimeException("Error")
 
-    should("testing share url with store and github url") {
+            val viewModel = createViewModel("id")
 
-        every {
-            app.getString(R.string.project)
-        } returns "Project"
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
 
-        every {
-            app.getString(R.string.code)
-        } returns "Code"
+                coEvery { cvRepository.project("id") } returns Project(name = "Recovered")
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
 
-        val project = Project(
-            name = "Name",
-            storeUrl = "www.some.com",
-            gitHub = "github.com"
-        )
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-        viewModel.shareUrl.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "Project Name www.some.com Code github.com"
-
-            cancelAndIgnoreRemainingEvents()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                val recovered = awaitItem()
+                recovered.isLoading shouldBe false
+                recovered.isError shouldBe false
+                recovered.projectName shouldBe "Recovered"
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
-
-    should("store should be visible") {
-
-        Dispatchers.setMain(Dispatchers.Default)
-
-        val project = Project(storeUrl = "www.some.com")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.storeVisibility.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe true
-            cancelAndIgnoreRemainingEvents()
+        should("format share text with only name") {
+            val state = ProjectDetailsUiState(projectName = "Name")
+            state.formatShareText("Project", "Code") shouldBe "Project Name"
         }
 
-    }
-
-    should("store should be not visible") {
-
-        val project = Project(storeUrl = "")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.storeVisibility.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe false
-            cancelAndIgnoreRemainingEvents()
+        should("format share text with store url") {
+            val state = ProjectDetailsUiState(
+                projectName = "Name",
+                storeUrl = "www.some.com"
+            )
+            state.formatShareText("Project", "Code") shouldBe "Project Name www.some.com"
         }
 
-    }
-
-    should("github should be visible") {
-
-        val project = Project(gitHub = "www.some.com")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.gitHubVisibility.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe true
-            cancelAndIgnoreRemainingEvents()
+        should("format share text with github url") {
+            val state = ProjectDetailsUiState(
+                projectName = "Name",
+                gitHubUrl = "github.com"
+            )
+            state.formatShareText("Project", "Code") shouldBe "Project Name Code github.com"
         }
 
-    }
-
-    should("github should be not visible") {
-
-        val project = Project(gitHub = "")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.gitHubVisibility.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe false
-            cancelAndIgnoreRemainingEvents()
+        should("format share text with store and github url") {
+            val state = ProjectDetailsUiState(
+                projectName = "Name",
+                storeUrl = "www.some.com",
+                gitHubUrl = "github.com"
+            )
+            state.formatShareText("Project", "Code") shouldBe
+                "Project Name www.some.com Code github.com"
         }
 
-    }
+        should("log analytics events for source code, store, and share clicks") {
+            coEvery { cvRepository.project("id") } returns Project()
+            val viewModel = createViewModel("id")
 
-    should("platform image for android") {
+            viewModel.onSourceCodeClicked()
+            viewModel.onStoreClicked()
+            viewModel.onShareClicked()
 
-        val project = Project(platform = Project.PLATFORM_ANDROID)
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.platformImage.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe R.drawable.ic_android
-            cancelAndIgnoreRemainingEvents()
+            verify {
+                analyticsService.log(AnalyticsEvent.PROJECT_CODE_CLICKED)
+                analyticsService.log(AnalyticsEvent.PROJECT_STORE_CLICKED)
+                analyticsService.log(AnalyticsEvent.PROJECT_SHARED_CLICKED)
+            }
         }
 
-    }
+        should("query empty id when SavedStateHandle has no projectId") {
+            coEvery { cvRepository.project("") } returns null
 
-    should("platform image for iOS") {
+            val viewModel = ProjectDetailsViewModel(
+                savedStateHandle = SavedStateHandle(),
+                cvRepository = cvRepository,
+                analyticsService = analyticsService
+            )
 
-        val project = Project(platform = Project.PLATFORM_IOS)
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.platformImage.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe R.drawable.ic_apple
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe ProjectDetailsUiState(isLoading = false, isError = true)
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
-    }
-
-    should("web pic") {
-
-        val project = Project(webPic = "picurl")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.webPic.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "picurl"
-            cancelAndIgnoreRemainingEvents()
+        should("hide blank description, duties, and stack sections") {
+            val state = ProjectDetailsUiState(
+                description = "  ",
+                duties = "",
+                stack = "\n"
+            )
+            state.hasDescription shouldBe false
+            state.hasDuties shouldBe false
+            state.hasStack shouldBe false
         }
 
-    }
-
-    should("cover pic") {
-
-        val project = Project(coverPic = "coverpic")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.coverPic.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "coverpic"
-            cancelAndIgnoreRemainingEvents()
+        should("format share text without extra space when projectName is blank") {
+            val state = ProjectDetailsUiState(
+                projectName = "",
+                storeUrl = "https://store.example.com"
+            )
+            state.formatShareText("Project", "Code") shouldBe "Project https://store.example.com"
         }
-
-    }
-
-    should("project name") {
-
-        val project = Project(name = "name")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.projectName.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "name"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("stack") {
-
-        val project = Project(stack = "stack")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.stack.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "stack"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("company") {
-
-        val project = Project(vendor = "company")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.company.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "company"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("duties") {
-
-        val project = Project(duties = "duties")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.duties.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "duties"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("details description") {
-
-        val project = Project(description = "description")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.detailsDescription.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "description"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("source code") {
-
-        val project = Project(gitHub = "githuburl")
-
-        every {
-            cvRepository.project("id")
-        } returns flowOf(project)
-
-
-        viewModel.sourceCode.test {
-            viewModel.fetchProject("id")
-
-            awaitItem() shouldBe "githuburl"
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-})
+    })

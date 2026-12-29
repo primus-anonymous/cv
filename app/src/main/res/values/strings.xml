@@ -3,7 +3,6 @@
 
     <string name="action_common">Common</string>
     <string name="projects">Projects</string>
-    <string name="description_title">Description</string>
     <string name="duties">Duties</string>
     <string name="stack">Technologies used</string>
     <string name="action_email">Email</string>
@@ -16,7 +15,7 @@
     <string name="project">Project</string>
     <string name="code">source code</string>
     <string name="mail_subject">Android/iOS Developer</string>
-    <string name="mail_chooser">Send email...</string>
+    <string name="mail_chooser">Send email…</string>
     <string name="action_all">All</string>
     <string name="action_android">Android only</string>
     <string name="action_ios">iOS only</string>
@@ -29,4 +28,8 @@
     <string name="action_share">Share</string>
     <string name="action_telegram">Telegram</string>
     <string name="tap_to_open_telegram">Contact in Telegram</string>
+    <string name="error_loading_data">Failed to load data. Please try again.</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_back">Back</string>
+    <string name="action_filters">Filters</string>
 </resources>

@@ -3,15 +3,14 @@ package com.neocaptainnemo.cv.core.analytics
 interface AnalyticsService {
 
     /**
-     * Logs some triggered event.
-     * @param event - triggered event.
+     * Logs a triggered analytics event.
+     *
+     * @param event triggered event.
      */
     fun log(event: AnalyticsEvent)
-
 }
 
 enum class AnalyticsEvent(val eventValue: String) {
-
     CONTACTS_CLICKED("contactsClicked"),
     PROJECTS_CLICKED("projectsClicked"),
     PROJECT_DETAILS_CLICKED("projectDetailsClicked"),

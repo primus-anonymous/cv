@@ -3,31 +3,26 @@ package com.neocaptainnemo.cv.core.data
 import com.neocaptainnemo.cv.core.model.CommonSection
 import com.neocaptainnemo.cv.core.model.Contacts
 import com.neocaptainnemo.cv.core.model.Project
-import kotlinx.coroutines.flow.Flow
 
 interface CvRepository {
 
     /**
-     * Provides the list of projects.
+     * Fetches the list of projects.
      */
-
-    fun projects(): Flow<List<Project>>
+    suspend fun projects(): List<Project>
 
     /**
-     * Provides the list of projects.
+     * Fetches a single project matching [id], or null if not found.
      */
-
-    fun project(id: String): Flow<Project>
+    suspend fun project(id: String): Project?
 
     /**
-     * Provides the list of contacts.
+     * Fetches contact information.
      */
-    fun contacts(): Flow<Contacts>
+    suspend fun contacts(): Contacts
 
     /**
-     * Provides common cv information.
+     * Fetches common CV information sections.
      */
-
-    fun commons(): Flow<List<CommonSection>>
-
+    suspend fun commons(): List<CommonSection>
 }

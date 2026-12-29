@@ -1,36 +1,33 @@
 package com.neocaptainnemo.cv.ui.projects.compose
 
-import android.text.Spanned
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.core.text.toSpanned
 import com.neocaptainnemo.cv.R
-import com.neocaptainnemo.cv.toAnnotatedString
-import com.neocaptainnemo.cv.ui.compose.LightColors
-import com.neocaptainnemo.cv.ui.compose.secondary14
+import com.neocaptainnemo.cv.ui.compose.CvTheme
+import com.neocaptainnemo.cv.ui.compose.rememberHtmlAnnotatedString
 
 @Composable
-fun SectionDescription(string: Spanned) {
+fun SectionDescription(html: String, modifier: Modifier = Modifier) {
     Text(
-        text = string.toAnnotatedString(),
-        style = TextStyle.secondary14(),
-        modifier = Modifier.padding(
+        text = rememberHtmlAnnotatedString(html),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(
             horizontal = dimensionResource(id = R.dimen.app_default_margin),
             vertical = dimensionResource(id = R.dimen.app_small_margin)
         )
     )
 }
 
-@Preview
+@Preview(showBackground = true)
 @Composable
-fun PreviewSectionDescription() {
-    MaterialTheme(LightColors) {
-        SectionDescription("This is example spanned string".toSpanned())
+private fun PreviewSectionDescription() {
+    CvTheme {
+        SectionDescription(html = "This is an example <b>HTML</b> description.")
     }
 }

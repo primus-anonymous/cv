@@ -1,107 +1,139 @@
 package com.neocaptainnemo.cv.ui.contacts
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.neocaptainnemo.cv.R
+import com.neocaptainnemo.cv.core.analytics.AnalyticsService
 import com.neocaptainnemo.cv.core.data.CvRepository
+import com.neocaptainnemo.cv.core.model.Contacts
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class ContactsUiState(
+    val isLoading: Boolean = true,
+    val header: ContactsHeader? = null,
+    val sections: List<ContactSection> = emptyList(),
+    val isError: Boolean = false
+)
 
 @HiltViewModel
-class ContactsViewModel @Inject constructor(private val cvRepository: CvRepository) : ViewModel() {
+class ContactsViewModel @Inject constructor(
+    private val cvRepository: CvRepository,
+    private val analyticsService: AnalyticsService
+) : ViewModel() {
 
-    private val _progress = MutableStateFlow(false)
+    private var loadJob: Job? = null
 
-    val progress: Flow<Boolean> = _progress
+    private val _uiState = MutableStateFlow(ContactsUiState())
+    val uiState: StateFlow<ContactsUiState> = _uiState.asStateFlow()
 
-    fun contacts(): Flow<List<Any>> = cvRepository
-        .contacts()
-        .onStart {
-            _progress.value = true
+    init {
+        loadContacts()
+    }
+
+    fun retry() {
+        loadContacts()
+    }
+
+    fun onContactClicked(type: ContactType) {
+        analyticsService.log(type.analyticsEvent)
+    }
+
+    private fun loadContacts() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = ContactsUiState(isLoading = true)
+            try {
+                _uiState.value = cvRepository.contacts().toUiState()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = ContactsUiState(
+                    isLoading = false,
+                    header = null,
+                    sections = emptyList(),
+                    isError = true
+                )
+            }
         }
-        .onEach {
-            _progress.value = false
+    }
+
+    private fun Contacts.toUiState(): ContactsUiState {
+        val header = ContactsHeader(
+            image = userPic.orEmpty(),
+            name = name.orEmpty(),
+            profession = profession.orEmpty()
+        )
+
+        val sections = buildList {
+            phone?.takeIf { it.isNotBlank() }?.let {
+                add(
+                    ContactSection(
+                        type = ContactType.PHONE,
+                        title = R.string.action_phone,
+                        subTitle = R.string.tap_to_call,
+                        img = R.drawable.ic_call,
+                        value = it
+                    )
+                )
+            }
+            telegram?.takeIf { it.isNotBlank() }?.let {
+                add(
+                    ContactSection(
+                        type = ContactType.TELEGRAM,
+                        title = R.string.action_telegram,
+                        subTitle = R.string.tap_to_open_telegram,
+                        img = R.drawable.ic_telegram,
+                        value = it
+                    )
+                )
+            }
+            email?.takeIf { it.isNotBlank() }?.let {
+                add(
+                    ContactSection(
+                        type = ContactType.EMAIL,
+                        title = R.string.action_email,
+                        subTitle = R.string.tap_to_send_email,
+                        img = R.drawable.ic_email,
+                        value = it
+                    )
+                )
+            }
+            github?.takeIf { it.isNotBlank() }?.let {
+                add(
+                    ContactSection(
+                        type = ContactType.GIT_HUB,
+                        title = R.string.action_github,
+                        subTitle = R.string.tap_to_view_github,
+                        img = R.drawable.ic_github,
+                        value = it
+                    )
+                )
+            }
+            cvUrl?.takeIf { it.isNotBlank() }?.let {
+                add(
+                    ContactSection(
+                        type = ContactType.CV,
+                        title = R.string.action_cv,
+                        subTitle = R.string.tap_to_save_cv,
+                        img = R.drawable.ic_cv,
+                        value = it
+                    )
+                )
+            }
         }
-        .map {
-            val header = ContactsHeader(
-                image = it.userPic ?: "",
-                name = it.name ?: "",
-                profession = it.profession ?: ""
-            )
 
-            val sections = arrayListOf<ContactSection>()
-
-            it.phone?.let {
-                sections.add(
-                    ContactSection(
-                        ContactType.PHONE,
-                        R.string.action_phone,
-                        R.string.tap_to_call,
-                        R.drawable.ic_call,
-                        it
-                    )
-                )
-            }
-
-            it.telegram?.let {
-                sections.add(
-                    ContactSection(
-                        ContactType.TELEGRAM,
-                        R.string.action_telegram,
-                        R.string.tap_to_open_telegram,
-                        R.drawable.ic_telegram,
-                        it
-                    )
-                )
-            }
-
-            it.email?.let {
-                sections.add(
-                    ContactSection(
-                        ContactType.EMAIL,
-                        R.string.action_email,
-                        R.string.tap_to_send_email,
-                        R.drawable.ic_email,
-                        it
-                    )
-                )
-            }
-
-            it.github?.let {
-                sections.add(
-                    ContactSection(
-                        ContactType.GIT_HUB,
-                        R.string.action_github,
-                        R.string.tap_to_view_github,
-                        R.drawable.ic_github,
-                        it
-                    )
-                )
-            }
-
-            it.cvUrl?.let {
-                sections.add(
-                    ContactSection(
-                        ContactType.CV,
-                        R.string.action_cv,
-                        R.string.tap_to_save_cv,
-                        R.drawable.ic_cv,
-                        it
-                    )
-                )
-            }
-
-            return@map mutableListOf<Any>(header)
-                .apply { addAll(sections) }
-                .toList()
-        }
-        .catch {
-            emit(listOf())
-            _progress.value = false
-        }
+        return ContactsUiState(
+            isLoading = false,
+            header = header,
+            sections = sections,
+            isError = false
+        )
+    }
 }

@@ -6,7 +6,13 @@ import com.google.firebase.database.PropertyName
 
 @IgnoreExtraProperties
 @Keep
-class CommonResponse {
+internal class CvResponse {
+
+    @PropertyName("contacts")
+    var contacts: Contacts? = null
+
+    @PropertyName("projects")
+    var projects: ArrayList<Project> = arrayListOf()
 
     @PropertyName("common")
     var common: Common? = null

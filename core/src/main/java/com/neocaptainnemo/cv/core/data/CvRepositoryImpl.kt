@@ -1,81 +1,74 @@
 package com.neocaptainnemo.cv.core.data
 
-import com.google.firebase.database.DataSnapshot
-import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.database.ValueEventListener
 import com.neocaptainnemo.cv.core.locale.LocaleService
-import com.neocaptainnemo.cv.core.model.*
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.*
+import com.neocaptainnemo.cv.core.model.CommonSection
+import com.neocaptainnemo.cv.core.model.Contacts
+import com.neocaptainnemo.cv.core.model.CvResponse
+import com.neocaptainnemo.cv.core.model.Project
 import javax.inject.Inject
+import kotlinx.coroutines.tasks.await
 
-internal class CvRepositoryImpl @Inject constructor(private val localeService: LocaleService) : CvRepository {
+internal class CvRepositoryImpl @Inject constructor(
+    private val firebaseDatabase: FirebaseDatabase,
+    private val localeService: LocaleService
+) : CvRepository {
 
-    init {
-        FirebaseDatabase.getInstance()
-                .setPersistenceEnabled(true)
-    }
+    override suspend fun projects(): List<Project> {
+        val response = fetchCvResponse()
+        val resolver = response.resources.stringResolver(localeService.locale)
 
-    override fun projects(): Flow<List<Project>> = coroutineRequest<ProjectsResponse>().map {
-        val strings = it.resources[localeService.locale]
-
-        it.projects.map { project ->
-            project.apply {
-                name = strings?.get(name)
-                description = strings?.get(description)
-                duties = strings?.get(duties)
-            }
+        return response.projects.map { project ->
+            project.copy(
+                name = resolver(project.name),
+                description = resolver(project.description),
+                duties = resolver(project.duties)
+            )
         }
     }
 
-    override fun project(id: String): Flow<Project> = projects()
-        .map { it.first { it.id == id } }
+    override suspend fun project(id: String): Project? = projects().firstOrNull { it.id == id }
 
-    override fun contacts(): Flow<Contacts> = coroutineRequest<ContactsResponse>().map {
-        val strings = it.resources[localeService.locale]
+    override suspend fun contacts(): Contacts {
+        val response = fetchCvResponse()
+        val resolver = response.resources.stringResolver(localeService.locale)
 
-        return@map it.contacts?.apply {
-            cvUrl = strings?.get(cvUrl)
-            name = strings?.get(name)
-            profession = strings?.get(profession)
-
+        return response.contacts?.let { contacts ->
+            contacts.copy(
+                cvUrl = resolver(contacts.cvUrl),
+                name = resolver(contacts.name),
+                profession = resolver(contacts.profession)
+            )
         } ?: Contacts()
-
     }
 
-    override fun commons(): Flow<List<CommonSection>> = coroutineRequest<CommonResponse>().map {
-        val strings = it.resources[localeService.locale]
+    override suspend fun commons(): List<CommonSection> {
+        val response = fetchCvResponse()
+        val resolver = response.resources.stringResolver(localeService.locale)
 
-        it.common?.sections?.map { section ->
-            section.apply {
-                title = strings?.get(title)
-                description = strings?.get(description)
-            }
-        } ?: listOf()
+        return response.common?.sections?.map { section ->
+            section.copy(
+                title = resolver(section.title),
+                description = resolver(section.description)
+            )
+        }.orEmpty()
     }
 
-    private inline fun <reified T> coroutineRequest(): Flow<T> = callbackFlow {
+    private suspend fun fetchCvResponse(): CvResponse =
+        firebaseDatabase.reference.get().await().getValue(CvResponse::class.java)
+            ?: throw IllegalStateException("Missing Firebase data")
 
-        val valueListener = object : ValueEventListener {
-            override fun onCancelled(error: DatabaseError) {
-                close(error.toException())
+    private fun Map<String, Map<String, String>>.stringResolver(
+        locale: String
+    ): (String?) -> String? {
+        val localized = this[locale]
+        val fallback = this[LocaleService.LOCALE_EN]
+        return { key ->
+            if (key == null) {
+                null
+            } else {
+                localized?.get(key) ?: fallback?.get(key) ?: key
             }
-
-            override fun onDataChange(snapshot: DataSnapshot) {
-
-                val value = snapshot.getValue(T::class.java)
-
-                value?.run {
-                    trySend(this)
-                } ?: close(NullPointerException())
-            }
-        }
-
-        FirebaseDatabase.getInstance().reference.addValueEventListener(valueListener)
-
-        awaitClose {
-            FirebaseDatabase.getInstance().reference.removeEventListener(valueListener)
         }
     }
 }

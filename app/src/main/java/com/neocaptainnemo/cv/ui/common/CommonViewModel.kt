@@ -1,36 +1,63 @@
 package com.neocaptainnemo.cv.ui.common
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.CommonSection
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+data class CommonUiState(
+    val isLoading: Boolean = true,
+    val sections: List<CommonSection> = emptyList(),
+    val isEmpty: Boolean = false,
+    val isError: Boolean = false
+)
 
 @HiltViewModel
 class CommonViewModel @Inject constructor(private val cvRepository: CvRepository) : ViewModel() {
 
-    private val _empty = MutableStateFlow(false)
+    private var loadJob: Job? = null
 
-    private val _progress = MutableStateFlow(false)
+    private val _uiState = MutableStateFlow(CommonUiState())
+    val uiState: StateFlow<CommonUiState> = _uiState.asStateFlow()
 
-    val empty: Flow<Boolean> = _empty
+    init {
+        loadCommons()
+    }
 
-    val progress: Flow<Boolean> = _progress
+    fun retry() {
+        loadCommons()
+    }
 
-    fun commons(): Flow<List<CommonSection>> = cvRepository.commons()
-        .catch {
-            emit(listOf())
+    private fun loadCommons() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _uiState.value = CommonUiState(isLoading = true)
+            try {
+                val sections = cvRepository.commons()
+                _uiState.value = CommonUiState(
+                    isLoading = false,
+                    sections = sections,
+                    isEmpty = sections.isEmpty(),
+                    isError = false
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _uiState.value = CommonUiState(
+                    isLoading = false,
+                    sections = emptyList(),
+                    isEmpty = true,
+                    isError = true
+                )
+            }
         }
-        .onStart {
-            _progress.value = true
-        }
-        .onEach {
-            _progress.value = false
-            _empty.value = it.isEmpty()
-        }
+    }
 }

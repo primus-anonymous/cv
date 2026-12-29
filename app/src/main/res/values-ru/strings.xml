@@ -3,7 +3,6 @@
 
     <string name="action_common">Общее</string>
     <string name="projects">Проекты</string>
-    <string name="description_title">Описание</string>
     <string name="duties">Обязанности</string>
     <string name="stack">Используемые технологии</string>
     <string name="action_email">Email</string>
@@ -16,7 +15,7 @@
     <string name="project">Проект</string>
     <string name="code">исходный код</string>
     <string name="mail_subject">Разработка мобильного приложения</string>
-    <string name="mail_chooser">Отправить email...</string>
+    <string name="mail_chooser">Отправить email…</string>
     <string name="action_all">Все</string>
     <string name="action_android">Только Android</string>
     <string name="action_ios">Только iOS</string>
@@ -29,4 +28,8 @@
     <string name="action_share">Поделиться</string>
     <string name="action_telegram">Telegram</string>
     <string name="tap_to_open_telegram">Связаться в Telegram</string>
+    <string name="error_loading_data">Не удалось загрузить данные. Попробуйте ещё раз.</string>
+    <string name="action_retry">Повторить</string>
+    <string name="action_back">Назад</string>
+    <string name="action_filters">Фильтры</string>
 </resources>

@@ -1,157 +1,151 @@
 package com.neocaptainnemo.cv.ui.common
 
 import app.cash.turbine.test
-import app.cash.turbine.testIn
-import app.cash.turbine.turbineScope
 import com.neocaptainnemo.cv.core.data.CvRepository
 import com.neocaptainnemo.cv.core.model.CommonSection
-import io.kotest.core.coroutines.backgroundScope
 import io.kotest.core.spec.style.ShouldSpec
 import io.kotest.matchers.shouldBe
 import io.mockk.clearAllMocks
-import io.mockk.every
+import io.mockk.coEvery
 import io.mockk.mockk
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-class CommonViewModelTest : ShouldSpec({
+@OptIn(ExperimentalCoroutinesApi::class)
+class CommonViewModelTest :
+    ShouldSpec({
 
-    val cvRepository: CvRepository = mockk()
+        val cvRepository: CvRepository = mockk()
+        lateinit var testDispatcher: TestDispatcher
 
-    lateinit var viewModel: CommonViewModel
-
-    beforeTest {
-        viewModel = CommonViewModel(cvRepository)
-    }
-
-    afterTest {
-        clearAllMocks(true)
-    }
-
-    should("progress during successful fetch") {
-
-        every {
-            cvRepository.commons()
-        } returns flowOf(listOf())
-
-
-        viewModel.progress.test {
-
-            awaitItem() shouldBe false
-
-            viewModel.commons().collect()
-
-            awaitItem() shouldBe true
-            awaitItem() shouldBe false
-
-            cancelAndIgnoreRemainingEvents()
+        beforeTest {
+            testDispatcher = StandardTestDispatcher()
+            Dispatchers.setMain(testDispatcher)
         }
 
-    }
-
-    should("progress during failed fetch") {
-
-        every {
-            cvRepository.commons()
-        } returns flow {
-            throw RuntimeException()
+        afterTest {
+            Dispatchers.resetMain()
+            clearAllMocks()
         }
 
-        viewModel.progress.test {
-            awaitItem() shouldBe false
-
-            viewModel.commons().collect()
-
-            awaitItem() shouldBe true
-            awaitItem() shouldBe false
-
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("empty state") {
-        every {
-            cvRepository.commons()
-        } returns flowOf(listOf())
-
-        viewModel.empty.test {
-            awaitItem() shouldBe false
-
-            viewModel.commons().collect()
-
-            awaitItem() shouldBe true
-
-            cancelAndIgnoreRemainingEvents()
-        }
-
-    }
-
-    should("not empty state") {
-        every {
-            cvRepository.commons()
-        } returns flowOf(
-            listOf(
-                CommonSection(),
-                CommonSection()
+        should("emit loading then sections on successful fetch") {
+            val sections = listOf(
+                CommonSection(title = "Experience", description = "5+ years"),
+                CommonSection(title = "Education", description = "CS")
             )
-        )
+            coEvery { cvRepository.commons() } returns sections
 
-        viewModel.empty.test {
-            awaitItem() shouldBe false
+            val viewModel = CommonViewModel(cvRepository)
 
-            viewModel.commons().collect()
-
-            expectNoEvents()
-
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = sections,
+                    isEmpty = false,
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
-    }
 
+        should("emit empty state when repository returns empty list") {
+            coEvery { cvRepository.commons() } returns emptyList()
 
-    should("successful fetch") {
+            val viewModel = CommonViewModel(cvRepository)
 
-        val commonSection1 = CommonSection()
-        val commonSection2 = CommonSection()
-
-        every {
-            cvRepository.commons()
-        } returns flowOf(
-            listOf(
-                commonSection1,
-                commonSection2
-            )
-        )
-
-
-        viewModel.commons().test {
-            awaitItem() shouldBe listOf(commonSection1, commonSection2)
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = emptyList(),
+                    isEmpty = true,
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
-    }
 
-    should("failed fetch") {
+        should("emit error state on failed fetch") {
+            coEvery { cvRepository.commons() } throws RuntimeException("Network error")
 
-        every {
-            cvRepository.commons()
-        } returns flow { throw RuntimeException() }
+            val viewModel = CommonViewModel(cvRepository)
 
-
-        viewModel.commons().test {
-            awaitItem() shouldBe listOf()
-            cancelAndIgnoreRemainingEvents()
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = emptyList(),
+                    isEmpty = true,
+                    isError = true
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
-    }
 
-})
+        should("reload sections when retry is called after error") {
+            val sections = listOf(CommonSection(title = "Experience", description = "5+ years"))
+            coEvery { cvRepository.commons() } throws RuntimeException("Network error")
+
+            val viewModel = CommonViewModel(cvRepository)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+                awaitItem().isError shouldBe true
+
+                coEvery { cvRepository.commons() } returns sections
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = sections,
+                    isEmpty = false,
+                    isError = false
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+        should("cancel previous in-flight load when retry is called") {
+            val firstCall = CompletableDeferred<List<CommonSection>>()
+            val secondSections = listOf(CommonSection(title = "Latest", description = "Fresh"))
+            var calls = 0
+            coEvery { cvRepository.commons() } coAnswers {
+                calls++
+                if (calls == 1) firstCall.await() else secondSections
+            }
+
+            val viewModel = CommonViewModel(cvRepository)
+
+            viewModel.uiState.test {
+                awaitItem() shouldBe CommonUiState(isLoading = true)
+                testDispatcher.scheduler.runCurrent()
+
+                viewModel.retry()
+                testDispatcher.scheduler.runCurrent()
+
+                awaitItem() shouldBe CommonUiState(
+                    isLoading = false,
+                    sections = secondSections,
+                    isEmpty = false,
+                    isError = false
+                )
+
+                firstCall.complete(listOf(CommonSection(title = "Stale")))
+                testDispatcher.scheduler.runCurrent()
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+    })
