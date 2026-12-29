@@ -25,7 +25,7 @@ serializationJson = "1.13.0"
 coil = "3.7.0"
 
 # Testing
-kotest = "6.1.11"
+kotest = "6.3.0"
 mockk = "1.14.13"
 turbine = "1.2.1"
 junit = "4.13.2"
